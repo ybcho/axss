@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Repository 파일 관리자 &amp; 통합 문서 뷰어</title>
+<title>AXSS Repository 파일 관리자 | https://ybcho.github.io/axss/</title>
 <style>
   @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;600;700;800&display=swap');
 
@@ -20,7 +20,6 @@
     --text-muted: #64748b;
     --primary: #2563eb;
     --primary-hover: #1d4ed8;
-    --accent-cyan: #0284c7;
   }
 
   * {
@@ -130,6 +129,7 @@
     gap: 5px;
     white-space: nowrap;
     transition: all 0.15s;
+    text-decoration: none;
   }
 
   .btn-primary {
@@ -452,6 +452,7 @@
     display: flex;
     align-items: center;
     gap: 6px;
+    flex-wrap: wrap;
   }
 
   /* Viewer Stage */
@@ -627,6 +628,13 @@
     margin: 22px 0 10px;
   }
 
+  .doc-paper h3 {
+    font-size: 15px;
+    font-weight: 700;
+    color: #334155;
+    margin: 16px 0 8px;
+  }
+
   .doc-paper p {
     margin-bottom: 10px;
   }
@@ -739,6 +747,7 @@
     padding: 8px 14px;
     background: #f1f5f9;
     border-bottom: 1px solid var(--border-color);
+    overflow-x: auto;
   }
 
   .xlsx-tab {
@@ -750,6 +759,7 @@
     font-weight: 700;
     cursor: pointer;
     color: var(--text-sub);
+    white-space: nowrap;
   }
 
   .xlsx-tab.active {
@@ -818,6 +828,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 12px;
   }
 
   .status-banner.error {
@@ -832,7 +843,7 @@
   <!-- Top Repository URL Bar -->
   <header class="topbar">
     <div class="brand-title">
-      <span>📁 RepoExplorer</span>
+      <span>📁 AXSS RepoExplorer</span>
       <span class="brand-badge">Universal Viewer</span>
     </div>
 
@@ -842,8 +853,8 @@
         id="repoUrlInput"
         class="url-input"
         value="https://ybcho.github.io/axss/"
-        placeholder="GitHub 저장소 URL 입력 (예: https://github.com/owner/repo)"
-        title="얼루의 AXSS 공작소"
+        placeholder="Repository URL 입력 (예: https://ybcho.github.io/axss/ 또는 https://github.com/ybcho/axss)"
+        title="GitHub Pages URL 또는 GitHub Repository URL"
       />
       <select id="branchSelect" class="branch-select" title="브랜치 선택">
         <option value="main">main</option>
@@ -859,8 +870,8 @@
     </form>
 
     <div style="display:flex; gap:6px; align-items:center;">
-      <button type="button" class="btn btn-dark" onclick="loadDemoRepository()" title="모든 포맷(HTML, PDF, HWPX, PPTX, XLSX, DOCX, 이미지) 샘플 저장소 열기">샘플 저장소</button>
-      <button type="button" class="btn btn-dark" onclick="document.getElementById('localFolderInput').click()" title="내 PC의 폴더를 선택하여 탐색">로컬 폴더 열기</button>
+      <button type="button" class="btn btn-dark" onclick="resetToDefaultAxss()" title="https://ybcho.github.io/axss/ 기본 저장소 다시 불러오기">AXSS 기본 URL</button>
+      <button type="button" class="btn btn-dark" onclick="document.getElementById('localFolderInput').click()" title="내 PC의 로컬 폴더 열기">로컬 폴더</button>
       <input type="file" id="localFolderInput" webkitdirectory directory multiple style="display:none" />
     </div>
   </header>
@@ -898,7 +909,7 @@
         <div class="detail-left">
           <div class="detail-title-row">
             <span id="detailIcon" style="font-size:20px;">📁</span>
-            <h2 class="detail-title" id="detailName">저장소 루트</h2>
+            <h2 class="detail-title" id="detailName">axss</h2>
             <span class="ext-pill ext-code" id="detailBadge">FOLDER</span>
           </div>
           <div class="detail-meta-grid" id="detailMetaGrid"></div>
@@ -913,92 +924,17 @@
   </div>
 
 <script>
+const DEFAULT_REPO_URL = 'https://ybcho.github.io/axss/';
+
 /* ============================================================================
- * 1. Pure-JS ZIP Builder & Reader (Zero External Dependency for HWPX/DOCX/PPTX/XLSX)
+ * 1. Pure-JS ZIP Reader (Zero External Dependency for HWPX / DOCX / PPTX / XLSX)
  * ============================================================================ */
-const CRC_TABLE = (() => {
-  const table = new Uint32Array(256);
-  for (let i = 0; i < 256; i++) {
-    let c = i;
-    for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
-    table[i] = c;
-  }
-  return table;
-})();
-
-function crc32(bytes) {
-  let crc = 0xFFFFFFFF;
-  for (let i = 0; i < bytes.length; i++) {
-    crc = CRC_TABLE[(crc ^ bytes[i]) & 0xFF] ^ (crc >>> 8);
-  }
-  return (crc ^ 0xFFFFFFFF) >>> 0;
-}
-
-function buildZipBytes(fileMap) {
-  const encoder = new TextEncoder();
-  const entries = Object.entries(fileMap).map(([name, content]) => {
-    const nameBytes = encoder.encode(name);
-    const dataBytes = content instanceof Uint8Array ? content : encoder.encode(content);
-    return { nameBytes, dataBytes, crc: crc32(dataBytes), offset: 0 };
-  });
-
-  let totalSize = 22;
-  for (const e of entries) {
-    totalSize += 30 + e.nameBytes.length + e.dataBytes.length + 46 + e.nameBytes.length;
-  }
-
-  const out = new Uint8Array(totalSize);
-  const view = new DataView(out.buffer);
-  let ptr = 0;
-
-  for (const e of entries) {
-    e.offset = ptr;
-    view.setUint32(ptr, 0x04034b50, true);
-    view.setUint16(ptr + 4, 20, true);
-    view.setUint16(ptr + 6, 0x0800, true);
-    view.setUint16(ptr + 8, 0, true); // Store
-    view.setUint32(ptr + 14, e.crc, true);
-    view.setUint32(ptr + 18, e.dataBytes.length, true);
-    view.setUint32(ptr + 22, e.dataBytes.length, true);
-    view.setUint16(ptr + 26, e.nameBytes.length, true);
-    out.set(e.nameBytes, ptr + 30);
-    out.set(e.dataBytes, ptr + 30 + e.nameBytes.length);
-    ptr += 30 + e.nameBytes.length + e.dataBytes.length;
-  }
-
-  const cdStart = ptr;
-  for (const e of entries) {
-    view.setUint32(ptr, 0x02014b50, true);
-    view.setUint16(ptr + 4, 20, true);
-    view.setUint16(ptr + 6, 20, true);
-    view.setUint16(ptr + 8, 0x0800, true);
-    view.setUint16(ptr + 10, 0, true);
-    view.setUint32(ptr + 16, e.crc, true);
-    view.setUint32(ptr + 20, e.dataBytes.length, true);
-    view.setUint32(ptr + 24, e.dataBytes.length, true);
-    view.setUint16(ptr + 28, e.nameBytes.length, true);
-    view.setUint32(ptr + 42, e.offset, true);
-    out.set(e.nameBytes, ptr + 46);
-    ptr += 46 + e.nameBytes.length;
-  }
-
-  const cdSize = ptr - cdStart;
-  view.setUint32(ptr, 0x06054b50, true);
-  view.setUint16(ptr + 8, entries.length, true);
-  view.setUint16(ptr + 10, entries.length, true);
-  view.setUint32(ptr + 12, cdSize, true);
-  view.setUint32(ptr + 16, cdStart, true);
-
-  return out;
-}
-
 async function readZipEntries(arrayBuffer) {
   const bytes = new Uint8Array(arrayBuffer);
   const view = new DataView(arrayBuffer);
   const decoder = new TextDecoder('utf-8');
   const files = {};
 
-  // Locate End of Central Directory (EOCD)
   let eocdOffset = -1;
   for (let i = bytes.length - 22; i >= Math.max(0, bytes.length - 65557); i--) {
     if (view.getUint32(i, true) === 0x06054b50) {
@@ -1045,212 +981,15 @@ async function readZipEntries(arrayBuffer) {
 }
 
 /* ============================================================================
- * 2. Sample Binary Document Generators (HWPX, DOCX, PPTX, XLSX, PDF)
- * ============================================================================ */
-function createSampleHwpxBytes() {
-  const sectionXml = `<?xml version="1.0" encoding="UTF-8"?>
-<hs:sec xmlns:hs="http://www.hancom.co.kr/hwpml/2011/section" xmlns:hp="http://www.hancom.co.kr/hwpml/2011/paragraph">
-  <hp:p><hp:run><hp:t>1. 차세대 반도체 패키지 기판(FCBGA / Glass Substrate) 공정 기술사양서</hp:t></hp:run></hp:p>
-  <hp:p><hp:run><hp:t>본 문서는 KS X 6101 표준 HWPX 양식으로 작성된 반도체 패키지 기판 핵심 공정 사양서입니다. 고집적 AI 가속기 및 서버용 FCBGA 기판의 미세 배선(L/S) 및 층간 비아(Via) 설계 기준을 정의합니다.</hp:t></hp:run></hp:p>
-  <hp:p><hp:run><hp:t>2. 주요 공정 제원 요약표</hp:t></hp:run></hp:p>
-  <hp:tbl>
-    <hp:tr>
-      <hp:tc><hp:p><hp:run><hp:t>구분 항목</hp:t></hp:run></hp:p></hp:tc>
-      <hp:tc><hp:p><hp:run><hp:t>기존 유기 기판 (FCBGA)</hp:t></hp:run></hp:p></hp:tc>
-      <hp:tc><hp:p><hp:run><hp:t>차세대 글라스 기판 (TGV)</hp:t></hp:run></hp:p></hp:tc>
-    </hp:tr>
-    <hp:tr>
-      <hp:tc><hp:p><hp:run><hp:t>미세 회로 (L/S)</hp:t></hp:run></hp:p></hp:tc>
-      <hp:tc><hp:p><hp:run><hp:t>8 ~ 10 µm</hp:t></hp:run></hp:p></hp:tc>
-      <hp:tc><hp:p><hp:run><hp:t>2 ~ 5 µm 이하</hp:t></hp:run></hp:p></hp:tc>
-    </hp:tr>
-    <hp:tr>
-      <hp:tc><hp:p><hp:run><hp:t>관통 전극 가공</hp:t></hp:run></hp:p></hp:tc>
-      <hp:tc><hp:p><hp:run><hp:t>기계식 드릴 (PTH)</hp:t></hp:run></hp:p></hp:tc>
-      <hp:tc><hp:p><hp:run><hp:t>레이저·식각 (TGV Full Fill)</hp:t></hp:run></hp:p></hp:tc>
-    </hp:tr>
-    <hp:tr>
-      <hp:tc><hp:p><hp:run><hp:t>열 휨 현상 (Warpage)</hp:t></hp:run></hp:p></hp:tc>
-      <hp:tc><hp:p><hp:run><hp:t>대면적 고다층 시 휨 제어 필수</hp:t></hp:run></hp:p></hp:tc>
-      <hp:tc><hp:p><hp:run><hp:t>고강성 유리 코어로 휨 획기적 감소</hp:t></hp:run></hp:p></hp:tc>
-    </hp:tr>
-  </hp:tbl>
-  <hp:p><hp:run><hp:t>3. 품질 검증 및 평탄도(Coplanarity) 관리 지침</hp:t></hp:run></hp:p>
-  <hp:p><hp:run><hp:t>리플로우(Reflow) 공정 전후 전수 평탄도 측정을 통해 BGA 솔더볼 들뜸 불량(Open)을 방지하고, 수동·능동 소자 내장(EPS/EAD) 시 내부 캐비티 정렬 오차를 ±3µm 이내로 관리합니다.</hp:t></hp:run></hp:p>
-</hs:sec>`;
-
-  return buildZipBytes({
-    'mimetype': 'application/hwp+zip',
-    'Contents/section0.xml': sectionXml,
-    'Preview/PrvText.txt': '차세대 반도체 패키지 기판 공정 기술사양서 미리보기 텍스트'
-  });
-}
-
-function createSampleDocxBytes() {
-  const docXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
-  <w:body>
-    <w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>반도체 패키지 기판 품질 및 평탄도(Coplanarity) 개선 보고서</w:t></w:r></w:p>
-    <w:p><w:r><w:t>작성부서: 패키지선행개발팀 | 문서번호: PKG-QA-2026-04 | 양식: Microsoft Word (.docx)</w:t></w:r></w:p>
-    <w:p><w:pPr><w:pStyle w:val="Heading2"/></w:pPr><w:r><w:t>1. 대면적 FCBGA 휨 현상(Warpage) 원인 분석</w:t></w:r></w:p>
-    <w:p><w:r><w:t>AI 서버용 FCBGA 기판은 일반 기판 대비 면적이 4~10배 넓고 20층 이상의 초고다층으로 적층됩니다. 각 층의 절연재와 구리 배선 간 열팽창계수(CTE) 차이로 인해 고온 공정에서 휨 현상이 발생할 수 있습니다.</w:t></w:r></w:p>
-    <w:tbl>
-      <w:tr>
-        <w:tc><w:p><w:r><w:t>적용 기술</w:t></w:run></w:p></w:tc>
-        <w:tc><w:p><w:r><w:t>개선 효과</w:t></w:r></w:p></w:tc>
-        <w:tc><w:p><w:r><w:t>목표 수치</w:t></w:r></w:p></w:tc>
-      </w:tr>
-      <w:tr>
-        <w:tc><w:p><w:r><w:t>저열팽창 코어 소재 적용</w:t></w:r></w:p></w:tc>
-        <w:tc><w:p><w:r><w:t>열 변형 응력 38% 저감</w:t></w:r></w:p></w:tc>
-        <w:tc><w:p><w:r><w:t>Warpage 45µm 이하</w:t></w:r></w:p></w:tc>
-      </w:tr>
-      <w:tr>
-        <w:tc><w:p><w:r><w:t>TGV Full Fill 구리 충전</w:t></w:r></w:p></w:tc>
-        <w:tc><w:p><w:r><w:t>전기 저항 감소 및 방열 극대화</w:t></w:r></w:p></w:tc>
-        <w:tc><w:p><w:r><w:t>충전율 99.5% 이상</w:t></w:r></w:p></w:tc>
-      </w:tr>
-    </w:tbl>
-  </w:body>
-</w:document>`;
-
-  return buildZipBytes({
-    '[Content_Types].xml': `<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/></Types>`,
-    'word/document.xml': docXml
-  });
-}
-
-function createSamplePptxBytes() {
-  const slide1 = `<?xml version="1.0" encoding="UTF-8"?>
-<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">
-  <p:cSld><p:spTree>
-    <p:sp><p:txBody><a:p><a:r><a:t>슬라이드 1: 차세대 반도체 패키징 로드맵 (SiP · EPS · EAD)</a:t></a:r></a:p></p:txBody></p:sp>
-    <p:sp><p:txBody>
-      <a:p><a:r><a:t>• SiP (System in Package): 복수의 반도체 칩과 수동소자를 단일 패키지 기판 위에 통합 모듈화</a:t></a:r></a:p>
-      <a:p><a:r><a:t>• EPS (Embedded Passive Substrate): MLCC·저항 등 수동소자를 기판 내부에 매립하여 실장 면적 축소</a:t></a:r></a:p>
-      <a:p><a:r><a:t>• EAD (Embedded Active Die): 반도체 칩(Die) 자체를 기판 코어 캐비티에 내장해 초박형 3D 집적 구현</a:t></a:r></a:p>
-    </p:txBody></p:sp>
-  </p:spTree></p:cSld>
-</p:sld>`;
-
-  const slide2 = `<?xml version="1.0" encoding="UTF-8"?>
-<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">
-  <p:cSld><p:spTree>
-    <p:sp><p:txBody><a:p><a:r><a:t>슬라이드 2: FCCSP vs FCBGA 패키지 기판 비교</a:t></a:r></a:p></p:txBody></p:sp>
-    <p:sp><p:txBody>
-      <a:p><a:r><a:t>• FCCSP: 스마트폰·모바일 AP용 초소형·초박형 기판 (칩 크기와 패키지 면적이 거의 동일)</a:t></a:r></a:p>
-      <a:p><a:r><a:t>• FCBGA: PC·AI 서버·데이터센터용 대면적(4~10배)·20층 이상 초고다층 기판</a:t></a:r></a:p>
-      <a:p><a:r><a:t>• 핵심 과제: 대면적 고다층화에 따른 Warpage(휨 현상) 억제 및 Coplanarity(평탄도) 확보</a:t></a:r></a:p>
-    </p:txBody></p:sp>
-  </p:spTree></p:cSld>
-</p:sld>`;
-
-  const slide3 = `<?xml version="1.0" encoding="UTF-8"?>
-<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">
-  <p:cSld><p:spTree>
-    <p:sp><p:txBody><a:p><a:r><a:t>슬라이드 3: 글라스 기판(Glass Substrate) 및 TGV Full Fill</a:t></a:r></a:p></p:txBody></p:sp>
-    <p:sp><p:txBody>
-      <a:p><a:r><a:t>• Glass Core: 플라스틱 코어를 특수 유리로 대체하여 극대화된 평탄도와 우수한 신호 무결성 확보</a:t></a:r></a:p>
-      <a:p><a:r><a:t>• TGV (Through Glass Via): 레이저·식각으로 기존 드릴 PTH 대비 초고밀도 관통 홀 형성</a:t></a:r></a:p>
-      <a:p><a:r><a:t>• Full Fill 공법: 관통 홀 내부를 구리로 100% 충전하여 전력 소모 감소 및 방열 성능 극대화</a:t></a:r></a:p>
-    </p:txBody></p:sp>
-  </p:spTree></p:cSld>
-</p:sld>`;
-
-  return buildZipBytes({
-    'ppt/slides/slide1.xml': slide1,
-    'ppt/slides/slide2.xml': slide2,
-    'ppt/slides/slide3.xml': slide3
-  });
-}
-
-function createSampleXlsxBytes() {
-  const workbookXml = `<?xml version="1.0" encoding="UTF-8"?>
-<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
-  <sheets>
-    <sheet name="기판_제원비교" sheetId="1" r:id="rId1"/>
-    <sheet name="라인별_수율현황" sheetId="2" r:id="rId2"/>
-  </sheets>
-</workbook>`;
-
-  const sheet1Xml = `<?xml version="1.0" encoding="UTF-8"?>
-<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-  <sheetData>
-    <row r="1"><c r="A1" t="inlineStr"><is><t>기판 구분</t></is></c><c r="B1" t="inlineStr"><is><t>적용 분야</t></is></c><c r="C1" t="inlineStr"><is><t>최소 L/S (µm)</t></is></c><c r="D1" t="inlineStr"><is><t>적층 수</t></is></c><c r="E1" t="inlineStr"><is><t>핵심 특징</t></is></c></row>
-    <row r="2"><c r="A2" t="inlineStr"><is><t>FCCSP</t></is></c><c r="B2" t="inlineStr"><is><t>모바일 AP</t></is></c><c r="C2"><v>8</v></c><c r="D2"><v>6</v></c><c r="E2" t="inlineStr"><is><t>칩 스케일 초소형·초박형</t></is></c></row>
-    <row r="3"><c r="A3" t="inlineStr"><is><t>SiP 모듈</t></is></c><c r="B3" t="inlineStr"><is><t>웨어러블/RF</t></is></c><c r="C3"><v>10</v></c><c r="D3"><v>8</v></c><c r="E3" t="inlineStr"><is><t>다중 칩 + 수동소자 통합</t></is></c></row>
-    <row r="4"><c r="A4" t="inlineStr"><is><t>FCBGA (AI)</t></is></c><c r="B4" t="inlineStr"><is><t>AI 서버/HPC</t></is></c><c r="C4"><v>5</v></c><c r="D4"><v>22</v></c><c r="E4" t="inlineStr"><is><t>대면적 4~10배 · 초고다층</t></is></c></row>
-    <row r="5"><c r="A5" t="inlineStr"><is><t>Glass 기판</t></is></c><c r="B5" t="inlineStr"><is><t>차세대 데이터센터</t></is></c><c r="C5"><v>2</v></c><c r="D5"><v>16</v></c><c r="E5" t="inlineStr"><is><t>TGV Full Fill · 초저휨 평탄도</t></is></c></row>
-  </sheetData>
-</worksheet>`;
-
-  const sheet2Xml = `<?xml version="1.0" encoding="UTF-8"?>
-<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-  <sheetData>
-    <row r="1"><c r="A1" t="inlineStr"><is><t>공정 단계</t></is></c><c r="B1" t="inlineStr"><is><t>목표 수율 (%)</t></is></c><c r="C1" t="inlineStr"><is><t>실측 수율 (%)</t></is></c><c r="D1" t="inlineStr"><is><t>판정</t></is></c></row>
-    <row r="2"><c r="A2" t="inlineStr"><is><t>미세 패턴 노광 (5µm L/S)</t></is></c><c r="B2"><v>98.5</v></c><c r="C2"><v>99.1</v></c><c r="D2" t="inlineStr"><is><t>PASS</t></is></c></row>
-    <row r="3"><c r="A3" t="inlineStr"><is><t>레이저 비아 가공 (10µm)</t></is></c><c r="B3"><v>99.0</v></c><c r="C3"><v>99.4</v></c><c r="D3" t="inlineStr"><is><t>PASS</t></is></c></row>
-    <row r="4"><c r="A4" t="inlineStr"><is><t>TGV 구리 Full Fill 도금</t></is></c><c r="B4"><v>97.5</v></c><c r="C4"><v>98.2</v></c><c r="D4" t="inlineStr"><is><t>PASS</t></is></c></row>
-  </sheetData>
-</worksheet>`;
-
-  return buildZipBytes({
-    'xl/workbook.xml': workbookXml,
-    'xl/worksheets/sheet1.xml': sheet1Xml,
-    'xl/worksheets/sheet2.xml': sheet2Xml
-  });
-}
-
-function createSamplePdfBytes() {
-  const pdfText = `%PDF-1.4
-1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj
-2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj
-3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >> endobj
-4 0 obj << /Length 368 >>
-stream
-BT
-/F1 18 Tf
-50 770 Td
-(Semiconductor Package Substrate Design Guideline) Tj
-/F1 12 Tf
-0 -32 Td
-(Document ID: PDF-SPEC-2026-01 | Embedded PDF Viewer Test) Tj
-0 -28 Td
-(1. Fine Pattern L/S: 5um - 10um high-density copper routing) Tj
-0 -22 Td
-(2. Micro Via: 50um standard hole / <10um laser micro-via) Tj
-0 -22 Td
-(3. Glass Substrate & TGV Full Fill: Zero warpage & high thermal conductivity) Tj
-0 -22 Td
-(4. FCBGA: 20+ layers build-up structure for AI & Data Center processors) Tj
-ET
-endstream
-endobj
-5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj
-xref
-0 6
-0000000000 65535 f 
-0000000009 00000 n 
-0000000058 00000 n 
-0000000115 00000 n 
-0000000229 00000 n 
-0000000649 00000 n 
-trailer << /Size 6 /Root 1 0 R >>
-startxref
-717
-%%EOF`;
-  return new TextEncoder().encode(pdfText);
-}
-
-/* ============================================================================
- * 3. Repository State & Tree Data Model
+ * 2. Repository State & Tree Data Model
  * ============================================================================ */
 let repoState = {
-  sourceType: 'demo', // 'demo' | 'github' | 'local'
-  repoTitle: 'semiconductor-pkg-repo',
-  owner: '',
-  repo: '',
+  sourceType: 'github', // 'github' | 'local'
+  repoTitle: 'ybcho/axss',
+  owner: 'ybcho',
+  repo: 'axss',
   branch: 'main',
+  pagesBaseUrl: 'https://ybcho.github.io/axss/',
   rootNode: null,
   selectedNode: null,
   expandedPaths: new Set(['']),
@@ -1258,6 +997,7 @@ let repoState = {
   imageRotate: 0,
   imageChecker: false,
   htmlMode: 'preview', // 'preview' | 'code' | 'split'
+  mdMode: 'rendered',  // 'rendered' | 'raw'
   pptxSlideIdx: 0,
   xlsxSheetIdx: 0
 };
@@ -1269,9 +1009,11 @@ function createNode(name, path, type, extra = {}) {
     type, // 'folder' | 'file'
     size: extra.size || 0,
     sha: extra.sha || '',
-    content: extra.content || null, // string or Uint8Array
+    content: extra.content || null,
     downloadUrl: extra.downloadUrl || null,
-    fileObj: extra.fileObj || null, // File object for local folder
+    pagesUrl: extra.pagesUrl || null,
+    githubUrl: extra.githubUrl || null,
+    fileObj: extra.fileObj || null,
     children: type === 'folder' ? [] : null
   };
 }
@@ -1287,7 +1029,10 @@ function insertPathIntoTree(root, fullPath, type, extra = {}) {
     const nodeType = isLast ? type : 'folder';
     let child = curr.children.find(c => c.name === part);
     if (!child) {
-      child = createNode(part, currPath, nodeType, isLast ? extra : {});
+      child = createNode(part, currPath, nodeType, isLast ? extra : {
+        pagesUrl: extra.pagesBase ? `${extra.pagesBase}${currPath.split('/').map(encodeURIComponent).join('/')}/` : null,
+        githubUrl: extra.githubTreeBase ? `${extra.githubTreeBase}/${currPath.split('/').map(encodeURIComponent).join('/')}` : null
+      });
       curr.children.push(child);
     }
     curr = child;
@@ -1304,119 +1049,79 @@ function sortTree(node) {
 }
 
 /* ============================================================================
- * 4. Built-in Demo Repository Loader
+ * 3. URL Parser (Supports https://ybcho.github.io/axss/ & github.com URLs)
  * ============================================================================ */
-function loadDemoRepository() {
-  document.getElementById('repoUrlInput').value = 'demo://semiconductor-pkg-repo';
-  hideBanner();
-
-  const root = createNode('semiconductor-pkg-repo', '', 'folder');
-
-  const sampleHtml = `<!DOCTYPE html>
-<html lang="ko">
-<head><meta charset="UTF-8"><style>
-  body { font-family: sans-serif; padding: 28px; background: #f8fafc; color: #0f172a; }
-  .card { background: #fff; border: 1px solid #cbd5e1; border-radius: 12px; padding: 24px; max-width: 680px; margin: auto; box-shadow: 0 8px 24px rgba(0,0,0,0.06); }
-  h1 { color: #1e3a8a; font-size: 22px; margin-bottom: 10px; }
-  .tag { display: inline-block; background: #dbeafe; color: #1d4ed8; padding: 3px 10px; border-radius: 6px; font-size: 12px; font-weight: 700; }
-  table { width: 100%; border-collapse: collapse; margin-top: 16px; }
-  th, td { border: 1px solid #e2e8f0; padding: 10px; text-align: left; font-size: 13.5px; }
-  th { background: #f1f5f9; }
-</style></head>
-<body>
-  <div class="card">
-    <span class="tag">HTML 실시간 미리보기 문서</span>
-    <h1>반도체 패키지 기판 핵심 용어 요약표</h1>
-    <p>이 HTML 파일은 Repository 뷰어의 <strong>실시간 렌더링 미리보기 / 소스 코드 / 분할 보기</strong> 기능을 시연하기 위한 샘플입니다.</p>
-    <table>
-      <tr><th>약어</th><th>정식 명칭</th><th>핵심 역할</th></tr>
-      <tr><td><strong>PCB</strong></td><td>Printed Circuit Board</td><td>전자 부품 탑재 및 전기 신호 연결 기본 보드</td></tr>
-      <tr><td><strong>FCCSP</strong></td><td>Flip Chip Chip Scale Package</td><td>모바일 AP용 초소형·초박형 플립칩 기판</td></tr>
-      <tr><td><strong>FCBGA</strong></td><td>Flip Chip Ball Grid Array</td><td>AI·서버용 대면적(4~10배)·20층 이상 초고다층 기판</td></tr>
-      <tr><td><strong>TGV</strong></td><td>Through Glass Via</td><td>글라스 기판 레이저·식각 고밀도 관통 전극</td></tr>
-    </table>
-  </div>
-</body>
-</html>`;
-
-  const sampleSvg = `<svg viewBox="0 0 520 300" xmlns="http://www.w3.org/2000/svg">
-  <rect width="520" height="300" fill="#ffffff"/>
-  <polygon points="75,180 260,102 445,180 260,255" fill="#bae6fd" fill-opacity="0.45" stroke="#0284c7" stroke-width="2"/>
-  <polygon points="75,180 260,255 260,276 75,201" fill="#38bdf8" fill-opacity="0.55" stroke="#0284c7"/>
-  <polygon points="260,255 445,180 445,201 260,276" fill="#0284c7" fill-opacity="0.65" stroke="#0369a1"/>
-  <g fill="#d97706" stroke="#92400e" stroke-width="1.2">
-    <rect x="200" y="155" width="12" height="48" rx="3"/>
-    <rect x="254" y="172" width="12" height="48" rx="3"/>
-    <rect x="308" y="155" width="12" height="48" rx="3"/>
-  </g>
-  <polygon points="185,135 260,102 335,135 260,168" fill="#0f172a" fill-opacity="0.45" stroke="#0f172a" stroke-width="1.8"/>
-  <text x="260" y="42" text-anchor="middle" font-family="sans-serif" font-size="15" font-weight="800" fill="#0f172a">3D 반투명 패키지 기판 투시 단면도 (SVG Image)</text>
-</svg>`;
-
-  const readmeMd = `# Semiconductor Package Repository
-
-좌측 디렉토리 트리에서 각 폴더를 확장/수축하고 파일을 클릭하면 **파일 양식에 맞는 전용 뷰어**가 우측에 자동으로 열립니다.
-
-## 포함된 샘플 파일 목록
-- \`01_소개/반도체_패키지_슬라이드.html\` : HTML 렌더링 미리보기 및 소스 보기
-- \`01_소개/패키지_단면도.svg\` : 줌/회전/투명격자 지원 이미지 뷰어
-- \`02_문서양식/공정_기술사양서.hwpx\` : 한글 표준 문서(HWPX) XML 직접 파싱 뷰어
-- \`02_문서양식/품질_개선보고서.docx\` : Word 문서(DOCX) 본문·표 뷰어
-- \`03_발표_데이터/신뢰성_분석발표.pptx\` : PowerPoint(PPTX) 슬라이드 뷰어
-- \`03_발표_데이터/수율_측정데이터.xlsx\` : Excel(XLSX) 다중 시트 그리드 뷰어
-- \`04_규격서/설계_가이드라인.pdf\` : PDF 내장 뷰어
-`;
-
-  const hwpxBytes = createSampleHwpxBytes();
-  const docxBytes = createSampleDocxBytes();
-  const pptxBytes = createSamplePptxBytes();
-  const xlsxBytes = createSampleXlsxBytes();
-  const pdfBytes  = createSamplePdfBytes();
-
-  insertPathIntoTree(root, 'README.md', 'file', { content: readmeMd, size: readmeMd.length, sha: 'demo001' });
-  insertPathIntoTree(root, '01_소개/반도체_패키지_슬라이드.html', 'file', { content: sampleHtml, size: sampleHtml.length, sha: 'demo002' });
-  insertPathIntoTree(root, '01_소개/패키지_단면도.svg', 'file', { content: sampleSvg, size: sampleSvg.length, sha: 'demo003' });
-  insertPathIntoTree(root, '02_문서양식/공정_기술사양서.hwpx', 'file', { content: hwpxBytes, size: hwpxBytes.byteLength, sha: 'demo004' });
-  insertPathIntoTree(root, '02_문서양식/품질_개선보고서.docx', 'file', { content: docxBytes, size: docxBytes.byteLength, sha: 'demo005' });
-  insertPathIntoTree(root, '03_발표_데이터/신뢰성_분석발표.pptx', 'file', { content: pptxBytes, size: pptxBytes.byteLength, sha: 'demo006' });
-  insertPathIntoTree(root, '03_발표_데이터/수율_측정데이터.xlsx', 'file', { content: xlsxBytes, size: xlsxBytes.byteLength, sha: 'demo007' });
-  insertPathIntoTree(root, '04_규격서/설계_가이드라인.pdf', 'file', { content: pdfBytes, size: pdfBytes.byteLength, sha: 'demo008' });
-
-  sortTree(root);
-
-  repoState.sourceType = 'demo';
-  repoState.repoTitle = 'semiconductor-pkg-repo';
-  repoState.branch = 'main';
-  repoState.rootNode = root;
-  repoState.expandedPaths = new Set(['', '01_소개', '02_문서양식', '03_발표_데이터', '04_규격서']);
-
-  const branchSelect = document.getElementById('branchSelect');
-  branchSelect.innerHTML = '<option value="main">main</option>';
-
-  renderTree();
-  selectNode(root);
-}
-
-/* ============================================================================
- * 5. GitHub Repository URL Loader
- * ============================================================================ */
-function parseGithubUrl(rawUrl) {
+function parseRepositoryUrl(rawUrl) {
   const cleaned = rawUrl.trim().replace(/\.git$/, '');
-  const match = cleaned.match(/github\.com\/([^\/]+)\/([^\/]+)(?:\/tree\/([^\/]+)(?:\/(.*))?)?/i);
-  if (match) {
-    return { owner: match[1], repo: match[2], branch: match[3] || '', subPath: match[4] || '' };
+
+  // 1. GitHub Pages URL: https://<owner>.github.io/<repo>/...
+  const pagesProjectMatch = cleaned.match(/^https?:\/\/([a-zA-Z0-9-]+)\.github\.io\/([^\/?#]+)(?:\/([^?#]*))?/i);
+  if (pagesProjectMatch) {
+    const owner = pagesProjectMatch[1];
+    const repo = pagesProjectMatch[2];
+    const subPath = (pagesProjectMatch[3] || '').replace(/\/+$/, '');
+    return {
+      owner,
+      repo,
+      branch: '',
+      subPath,
+      pagesBaseUrl: `https://${owner}.github.io/${repo}/`
+    };
   }
+
+  // 2. GitHub User/Org Root Pages URL: https://<owner>.github.io/
+  const pagesRootMatch = cleaned.match(/^https?:\/\/([a-zA-Z0-9-]+)\.github\.io\/?(?:\/([^?#]*))?$/i);
+  if (pagesRootMatch) {
+    const owner = pagesRootMatch[1];
+    const repo = `${owner}.github.io`;
+    const subPath = (pagesRootMatch[2] || '').replace(/\/+$/, '');
+    return {
+      owner,
+      repo,
+      branch: '',
+      subPath,
+      pagesBaseUrl: `https://${owner}.github.io/`
+    };
+  }
+
+  // 3. Standard GitHub Repository URL: https://github.com/<owner>/<repo>
+  const githubMatch = cleaned.match(/github\.com\/([^\/]+)\/([^\/?#]+)(?:\/(?:tree|blob)\/([^\/]+)(?:\/([^?#]*))?)?/i);
+  if (githubMatch) {
+    const owner = githubMatch[1];
+    const repo = githubMatch[2];
+    return {
+      owner,
+      repo,
+      branch: githubMatch[3] || '',
+      subPath: (githubMatch[4] || '').replace(/\/+$/, ''),
+      pagesBaseUrl: `https://${owner}.github.io/${repo}/`
+    };
+  }
+
+  // 4. Short owner/repo format
   const shortMatch = cleaned.match(/^([a-zA-Z0-9_.-]+)\/([a-zA-Z0-9_.-]+)$/);
   if (shortMatch) {
-    return { owner: shortMatch[1], repo: shortMatch[2], branch: '', subPath: '' };
+    const owner = shortMatch[1];
+    const repo = shortMatch[2];
+    return {
+      owner,
+      repo,
+      branch: '',
+      subPath: '',
+      pagesBaseUrl: `https://${owner}.github.io/${repo}/`
+    };
   }
+
   return null;
 }
 
+/* ============================================================================
+ * 4. GitHub Repository Loader
+ * ============================================================================ */
 async function loadGithubRepository(url, requestedBranch = '') {
-  const parsed = parseGithubUrl(url);
+  const parsed = parseRepositoryUrl(url);
   if (!parsed) {
-    showBanner('올바른 GitHub Repository URL을 입력하세요. 예: https://github.com/owner/repo', true);
+    showBanner('올바른 Repository URL을 입력하세요. 예: https://ybcho.github.io/axss/ 또는 https://github.com/ybcho/axss', true);
     return;
   }
 
@@ -1424,18 +1129,21 @@ async function loadGithubRepository(url, requestedBranch = '') {
   const headers = { 'Accept': 'application/vnd.github.v3+json' };
   if (token) headers['Authorization'] = `Bearer ${token}`;
 
-  showBanner(`GitHub 저장소(${parsed.owner}/${parsed.repo}) 디렉토리 트리를 불러오는 중...`, false);
+  showBanner(`저장소 (${parsed.owner}/${parsed.repo} · ${parsed.pagesBaseUrl}) 디렉토리 구조를 불러오는 중...`, false);
 
   try {
-    // 1. Fetch repo info & branches
+    // 1. Fetch repository metadata
     const repoRes = await fetch(`https://api.github.com/repos/${parsed.owner}/${parsed.repo}`, { headers });
     if (!repoRes.ok) {
-      throw new Error(`저장소 조회 실패 (HTTP ${repoRes.status}): URL 또는 접근 권한(Token)을 확인하세요.`);
+      if (repoRes.status === 403) {
+        throw new Error('GitHub API 요청 한도 초과(403)입니다. 우측 상단 GitHub Token을 입력하거나 잠시 후 다시 시도하세요.');
+      }
+      throw new Error(`저장소 조회 실패 (HTTP ${repoRes.status}): URL(${parsed.owner}/${parsed.repo}) 또는 접근 권한을 확인하세요.`);
     }
     const repoInfo = await repoRes.json();
     const targetBranch = requestedBranch || parsed.branch || repoInfo.default_branch || 'main';
 
-    // Populate branch selector
+    // 2. Populate branch selector
     const branchesRes = await fetch(`https://api.github.com/repos/${parsed.owner}/${parsed.repo}/branches?per_page=50`, { headers });
     if (branchesRes.ok) {
       const branches = await branchesRes.json();
@@ -1445,7 +1153,7 @@ async function loadGithubRepository(url, requestedBranch = '') {
         .join('');
     }
 
-    // 2. Fetch recursive Git Tree
+    // 3. Fetch full recursive file tree
     const treeRes = await fetch(
       `https://api.github.com/repos/${parsed.owner}/${parsed.repo}/git/trees/${encodeURIComponent(targetBranch)}?recursive=1`,
       { headers }
@@ -1455,15 +1163,35 @@ async function loadGithubRepository(url, requestedBranch = '') {
     }
     const treeData = await treeRes.json();
 
-    const root = createNode(parsed.repo, '', 'folder');
+    const pagesBase = parsed.pagesBaseUrl;
+    const githubTreeBase = `https://github.com/${parsed.owner}/${parsed.repo}/tree/${encodeURIComponent(targetBranch)}`;
+    const githubBlobBase = `https://github.com/${parsed.owner}/${parsed.repo}/blob/${encodeURIComponent(targetBranch)}`;
+    const rawBase = `https://raw.githubusercontent.com/${parsed.owner}/${parsed.repo}/${encodeURIComponent(targetBranch)}`;
+
+    const root = createNode(parsed.repo, '', 'folder', {
+      pagesUrl: pagesBase,
+      githubUrl: `https://github.com/${parsed.owner}/${parsed.repo}`
+    });
+
     for (const item of treeData.tree) {
+      const encodedPath = item.path.split('/').map(encodeURIComponent).join('/');
       if (item.type === 'tree') {
-        insertPathIntoTree(root, item.path, 'folder', { sha: item.sha });
+        insertPathIntoTree(root, item.path, 'folder', {
+          sha: item.sha,
+          pagesBase,
+          githubTreeBase,
+          pagesUrl: `${pagesBase}${encodedPath}/`,
+          githubUrl: `${githubTreeBase}/${encodedPath}`
+        });
       } else if (item.type === 'blob') {
         insertPathIntoTree(root, item.path, 'file', {
           size: item.size || 0,
           sha: item.sha,
-          downloadUrl: `https://raw.githubusercontent.com/${parsed.owner}/${parsed.repo}/${encodeURIComponent(targetBranch)}/${item.path.split('/').map(encodeURIComponent).join('/')}`
+          pagesBase,
+          githubTreeBase,
+          downloadUrl: `${rawBase}/${encodedPath}`,
+          pagesUrl: `${pagesBase}${encodedPath}`,
+          githubUrl: `${githubBlobBase}/${encodedPath}`
         });
       }
     }
@@ -1474,6 +1202,7 @@ async function loadGithubRepository(url, requestedBranch = '') {
     repoState.owner = parsed.owner;
     repoState.repo = parsed.repo;
     repoState.branch = targetBranch;
+    repoState.pagesBaseUrl = pagesBase;
     repoState.rootNode = root;
     repoState.expandedPaths = new Set(['']);
 
@@ -1485,11 +1214,14 @@ async function loadGithubRepository(url, requestedBranch = '') {
 
     renderTree();
 
-    // If URL pointed to a specific subfolder, navigate to it
-    if (parsed.subPath) {
-      const targetNode = findNodeByPath(root, parsed.subPath);
+    // Check URL subpath or location.hash for deep-linking
+    const hashPath = decodeURIComponent(window.location.hash.replace(/^#/, ''));
+    const initialTargetPath = parsed.subPath || hashPath;
+
+    if (initialTargetPath) {
+      const targetNode = findNodeByPath(root, initialTargetPath);
       if (targetNode) {
-        expandParents(parsed.subPath);
+        expandParents(initialTargetPath);
         renderTree();
         selectNode(targetNode);
         return;
@@ -1501,8 +1233,14 @@ async function loadGithubRepository(url, requestedBranch = '') {
   }
 }
 
+function resetToDefaultAxss() {
+  document.getElementById('repoUrlInput').value = DEFAULT_REPO_URL;
+  window.history.replaceState(null, '', window.location.pathname);
+  loadGithubRepository(DEFAULT_REPO_URL);
+}
+
 /* ============================================================================
- * 6. Local Folder Loader (<input webkitdirectory>)
+ * 5. Local Folder Loader (<input webkitdirectory>)
  * ============================================================================ */
 document.getElementById('localFolderInput').addEventListener('change', (e) => {
   const fileList = Array.from(e.target.files || []);
@@ -1525,6 +1263,7 @@ document.getElementById('localFolderInput').addEventListener('change', (e) => {
 
   repoState.sourceType = 'local';
   repoState.repoTitle = rootName;
+  repoState.pagesBaseUrl = '';
   repoState.rootNode = root;
   repoState.expandedPaths = new Set(['']);
   document.getElementById('repoUrlInput').value = `local://${rootName}`;
@@ -1535,7 +1274,7 @@ document.getElementById('localFolderInput').addEventListener('change', (e) => {
 });
 
 /* ============================================================================
- * 7. Tree Navigation Rendering & Expand/Collapse Logic
+ * 6. Tree Navigation Rendering & Expand/Collapse Logic
  * ============================================================================ */
 function getFileCategory(filename) {
   const ext = (filename.split('.').pop() || '').toLowerCase();
@@ -1569,6 +1308,7 @@ function getExtBadgeInfo(node) {
 }
 
 function findNodeByPath(node, targetPath) {
+  if (!node) return null;
   if (node.path === targetPath) return node;
   if (!node.children) return null;
   for (const child of node.children) {
@@ -1705,7 +1445,7 @@ function renderTree() {
 }
 
 /* ============================================================================
- * 8. File Content Loading & Universal Multi-Format Viewers
+ * 7. File Content Fetching & Universal Multi-Format Viewers
  * ============================================================================ */
 function formatBytes(bytes) {
   if (!bytes || bytes === 0) return '0 B';
@@ -1778,6 +1518,12 @@ async function selectNode(node) {
   repoState.pptxSlideIdx = 0;
   repoState.xlsxSheetIdx = 0;
 
+  if (node.path) {
+    window.history.replaceState(null, '', `#${encodeURIComponent(node.path)}`);
+  } else {
+    window.history.replaceState(null, '', window.location.pathname);
+  }
+
   renderBreadcrumbs(node);
 
   const badgeInfo = getExtBadgeInfo(node);
@@ -1796,13 +1542,33 @@ async function selectNode(node) {
   toolbarEl.style.display = 'none';
   toolbarEl.innerHTML = '';
 
+  // External link buttons (GitHub Pages & GitHub Repo)
+  if (node.pagesUrl) {
+    const pagesLink = document.createElement('a');
+    pagesLink.href = node.pagesUrl;
+    pagesLink.target = '_blank';
+    pagesLink.rel = 'noopener';
+    pagesLink.className = 'btn btn-light';
+    pagesLink.innerHTML = '🌐 Pages 열기';
+    actionsEl.appendChild(pagesLink);
+  }
+  if (node.githubUrl) {
+    const ghLink = document.createElement('a');
+    ghLink.href = node.githubUrl;
+    ghLink.target = '_blank';
+    ghLink.rel = 'noopener';
+    ghLink.className = 'btn btn-light';
+    ghLink.innerHTML = '🔗 GitHub 보기';
+    actionsEl.appendChild(ghLink);
+  }
+
   if (node.type === 'folder') {
     const subFolders = node.children.filter(c => c.type === 'folder').length;
     const subFiles = node.children.filter(c => c.type === 'file').length;
     const totalBytes = node.children.reduce((acc, c) => acc + (c.size || 0), 0);
 
     metaGrid.innerHTML = `
-      <span class="meta-chip"><strong>경로:</strong> /${node.path}</span>
+      <span class="meta-chip"><strong>경로:</strong> /${escapeHtml(node.path)}</span>
       <span class="meta-chip"><strong>하위 폴더:</strong> ${subFolders}개</span>
       <span class="meta-chip"><strong>하위 파일:</strong> ${subFiles}개</span>
       <span class="meta-chip"><strong>직계 항목 크기:</strong> ${formatBytes(totalBytes)}</span>
@@ -1815,7 +1581,7 @@ async function selectNode(node) {
   // File Selected
   const category = getFileCategory(node.name);
   metaGrid.innerHTML = `
-    <span class="meta-chip"><strong>경로:</strong> /${node.path}</span>
+    <span class="meta-chip"><strong>경로:</strong> /${escapeHtml(node.path)}</span>
     <span class="meta-chip"><strong>양식 분류:</strong> ${category.toUpperCase()}</span>
     <span class="meta-chip"><strong>파일 크기:</strong> ${formatBytes(node.size)}</span>
     ${node.sha ? `<span class="meta-chip"><strong>SHA:</strong> ${node.sha.slice(0, 8)}</span>` : ''}
@@ -1937,11 +1703,11 @@ async function renderImageViewer(node, toolbarEl, stageEl) {
   };
 
   img.onload = () => {
-    document.getElementById('imgDimInfo').textContent = `원본 크기: ${img.naturalWidth || 520} × ${img.naturalHeight || 300} px`;
+    document.getElementById('imgDimInfo').textContent = `원본 크기: ${img.naturalWidth || 0} × ${img.naturalHeight || 0} px`;
   };
 
-  document.getElementById('imgZoomIn').onclick = () => { repoState.imageZoom = Math.min(4, repoState.imageZoom + 0.25); updateTransform(); };
-  document.getElementById('imgZoomOut').onclick = () => { repoState.imageZoom = Math.max(0.25, repoState.imageZoom - 0.25); updateTransform(); };
+  document.getElementById('imgZoomIn').onclick = () => { repoState.imageZoom = Math.min(5, repoState.imageZoom + 0.25); updateTransform(); };
+  document.getElementById('imgZoomOut').onclick = () => { repoState.imageZoom = Math.max(0.2, repoState.imageZoom - 0.25); updateTransform(); };
   document.getElementById('imgZoomReset').onclick = () => { repoState.imageZoom = 1; repoState.imageRotate = 0; updateTransform(); };
   document.getElementById('imgRotateBtn').onclick = () => { repoState.imageRotate = (repoState.imageRotate + 90) % 360; updateTransform(); };
   document.getElementById('imgCheckerBtn').onclick = (e) => {
@@ -1951,9 +1717,20 @@ async function renderImageViewer(node, toolbarEl, stageEl) {
   };
 }
 
-/* 2. HTML Viewer (Preview / Source / Split) */
+/* 2. HTML Viewer (Preview / Source / Split with <base> path resolution) */
+function injectBaseHref(htmlStr, node) {
+  if (!node.pagesUrl) return htmlStr;
+  const baseDir = node.pagesUrl.replace(/[^\/]*$/, '');
+  if (/<base\s/i.test(htmlStr)) return htmlStr;
+  if (/<head[^>]*>/i.test(htmlStr)) {
+    return htmlStr.replace(/<head[^>]*>/i, (m) => `${m}<base href="${baseDir}">`);
+  }
+  return `<base href="${baseDir}">\n${htmlStr}`;
+}
+
 async function renderHtmlViewer(node, toolbarEl, stageEl) {
   const htmlCode = await fetchFileText(node);
+  const previewHtml = injectBaseHref(htmlCode, node);
 
   const renderMode = () => {
     toolbarEl.style.display = 'flex';
@@ -1971,17 +1748,17 @@ async function renderHtmlViewer(node, toolbarEl, stageEl) {
     });
 
     if (repoState.htmlMode === 'preview') {
-      stageEl.innerHTML = `<div class="html-viewer-grid"><iframe class="html-iframe" sandbox="allow-scripts" id="htmlFrame"></iframe></div>`;
-      document.getElementById('htmlFrame').srcdoc = htmlCode;
+      stageEl.innerHTML = `<div class="html-viewer-grid"><iframe class="html-iframe" sandbox="allow-scripts allow-same-origin" id="htmlFrame"></iframe></div>`;
+      document.getElementById('htmlFrame').srcdoc = previewHtml;
     } else if (repoState.htmlMode === 'code') {
       stageEl.innerHTML = `<pre class="code-viewer">${escapeHtml(htmlCode)}</pre>`;
     } else {
       stageEl.innerHTML = `
         <div class="html-viewer-grid split">
-          <iframe class="html-iframe" sandbox="allow-scripts" id="htmlFrame" style="border-right:1px solid #cbd5e1;"></iframe>
+          <iframe class="html-iframe" sandbox="allow-scripts allow-same-origin" id="htmlFrame" style="border-right:1px solid #cbd5e1;"></iframe>
           <pre class="code-viewer" style="overflow:auto;">${escapeHtml(htmlCode)}</pre>
         </div>`;
-      document.getElementById('htmlFrame').srcdoc = htmlCode;
+      document.getElementById('htmlFrame').srcdoc = previewHtml;
     }
   };
   renderMode();
@@ -1997,7 +1774,7 @@ async function renderPdfViewer(node, toolbarEl, stageEl) {
     <div class="viewer-toolbar-group">
       <span style="font-size:12.5px; font-weight:700; color:#0f172a;">📕 PDF 문서 뷰어</span>
     </div>
-    <a href="${blobUrl}" target="_blank" class="btn btn-light" style="text-decoration:none;">↗ 새 탭에서 PDF 열기</a>
+    <a href="${blobUrl}" target="_blank" class="btn btn-light">↗ 새 탭에서 PDF 열기</a>
   `;
 
   stageEl.innerHTML = `<iframe src="${blobUrl}" style="width:100%; height:100%; border:none; background:#525659;"></iframe>`;
@@ -2011,7 +1788,7 @@ async function renderHwpxViewer(node, toolbarEl, stageEl) {
 
   const sectionKeys = Object.keys(zipFiles)
     .filter(k => /^Contents\/section\d+\.xml$/i.test(k))
-    .sort();
+    .sort((a, b) => parseInt(a.match(/\d+/)[0], 10) - parseInt(b.match(/\d+/)[0], 10));
 
   let htmlBody = '';
   if (sectionKeys.length > 0) {
@@ -2108,8 +1885,9 @@ async function renderDocxViewer(node, toolbarEl, stageEl) {
         const styleVal = styleEl ? (styleEl.getAttribute('w:val') || styleEl.getAttribute('val') || '') : '';
 
         if (text.trim()) {
-          if (styleVal.includes('Heading1')) htmlBody += `<h1>${escapeHtml(text)}</h1>`;
-          else if (styleVal.includes('Heading2')) htmlBody += `<h2>${escapeHtml(text)}</h2>`;
+          if (styleVal.includes('Heading1') || styleVal === '1') htmlBody += `<h1>${escapeHtml(text)}</h1>`;
+          else if (styleVal.includes('Heading2') || styleVal === '2') htmlBody += `<h2>${escapeHtml(text)}</h2>`;
+          else if (styleVal.includes('Heading3') || styleVal === '3') htmlBody += `<h3>${escapeHtml(text)}</h3>`;
           else htmlBody += `<p>${escapeHtml(text)}</p>`;
         }
       } else if (localName === 'tbl') {
@@ -2151,11 +1929,7 @@ async function renderPptxViewer(node, toolbarEl, stageEl) {
 
   const slideKeys = Object.keys(zipFiles)
     .filter(k => /^ppt\/slides\/slide\d+\.xml$/i.test(k))
-    .sort((a, b) => {
-      const na = parseInt(a.match(/\d+/)[0], 10);
-      const nb = parseInt(b.match(/\d+/)[0], 10);
-      return na - nb;
-    });
+    .sort((a, b) => parseInt(a.match(/\d+/)[0], 10) - parseInt(b.match(/\d+/)[0], 10));
 
   const parser = new DOMParser();
   const slidesData = slideKeys.map((key, idx) => {
@@ -2234,7 +2008,26 @@ async function renderPptxViewer(node, toolbarEl, stageEl) {
   drawSlide();
 }
 
-/* 7. XLSX / CSV Spreadsheet Viewer */
+/* 7. XLSX / CSV Spreadsheet Viewer (With Sparse Column Mapping) */
+function colLettersToIndex(letters) {
+  let col = 0;
+  for (let i = 0; i < letters.length; i++) {
+    col = col * 26 + (letters.charCodeAt(i) - 64);
+  }
+  return col - 1;
+}
+
+function indexToColLetters(idx) {
+  let s = '';
+  let n = idx + 1;
+  while (n > 0) {
+    const rem = (n - 1) % 26;
+    s = String.fromCharCode(65 + rem) + s;
+    n = Math.floor((n - 1) / 26);
+  }
+  return s;
+}
+
 async function renderXlsxViewer(node, toolbarEl, stageEl) {
   const ext = node.name.split('.').pop().toLowerCase();
   let sheets = [];
@@ -2249,7 +2042,6 @@ async function renderXlsxViewer(node, toolbarEl, stageEl) {
     const decoder = new TextDecoder('utf-8');
     const parser = new DOMParser();
 
-    // Shared Strings if present
     let sharedStrings = [];
     if (zipFiles['xl/sharedStrings.xml']) {
       const ssDoc = parser.parseFromString(decoder.decode(zipFiles['xl/sharedStrings.xml']), 'text/xml');
@@ -2262,7 +2054,6 @@ async function renderXlsxViewer(node, toolbarEl, stageEl) {
         );
     }
 
-    // Sheet names from workbook.xml
     let sheetNames = [];
     if (zipFiles['xl/workbook.xml']) {
       const wbDoc = parser.parseFromString(decoder.decode(zipFiles['xl/workbook.xml']), 'text/xml');
@@ -2280,22 +2071,30 @@ async function renderXlsxViewer(node, toolbarEl, stageEl) {
       const rowEls = Array.from(wsDoc.getElementsByTagName('*')).filter(el => (el.localName || el.nodeName.split(':').pop()) === 'row');
       const rows = rowEls.map(rEl => {
         const cellEls = Array.from(rEl.getElementsByTagName('*')).filter(el => (el.localName || el.nodeName.split(':').pop()) === 'c');
-        return cellEls.map(cEl => {
+        const rowArr = [];
+        cellEls.forEach((cEl, fallbackIdx) => {
+          const refAttr = cEl.getAttribute('r') || '';
+          const colMatch = refAttr.match(/^([A-Z]+)/i);
+          const colIdx = colMatch ? colLettersToIndex(colMatch[1].toUpperCase()) : fallbackIdx;
+
           const tAttr = cEl.getAttribute('t');
+          let val = '';
           if (tAttr === 's') {
             const vEl = Array.from(cEl.getElementsByTagName('*')).find(el => (el.localName || el.nodeName.split(':').pop()) === 'v');
             const ssIdx = vEl ? parseInt(vEl.textContent, 10) : -1;
-            return sharedStrings[ssIdx] ?? '';
+            val = sharedStrings[ssIdx] ?? '';
           } else if (tAttr === 'inlineStr') {
-            return Array.from(cEl.getElementsByTagName('*'))
+            val = Array.from(cEl.getElementsByTagName('*'))
               .filter(el => (el.localName || el.nodeName.split(':').pop()) === 't')
               .map(t => t.textContent)
               .join('');
           } else {
             const vEl = Array.from(cEl.getElementsByTagName('*')).find(el => (el.localName || el.nodeName.split(':').pop()) === 'v');
-            return vEl ? vEl.textContent : '';
+            val = vEl ? vEl.textContent : '';
           }
+          rowArr[colIdx] = val;
         });
+        return rowArr;
       });
       return { name: sheetNames[idx] || `Sheet${idx + 1}`, rows };
     });
@@ -2319,7 +2118,7 @@ async function renderXlsxViewer(node, toolbarEl, stageEl) {
 
     let colHeaders = '<th>#</th>';
     for (let c = 0; c < maxCols; c++) {
-      colHeaders += `<th>${String.fromCharCode(65 + (c % 26))}</th>`;
+      colHeaders += `<th>${indexToColLetters(c)}</th>`;
     }
 
     const bodyRowsHtml = activeSheet.rows.map((r, rIdx) => {
@@ -2354,34 +2153,49 @@ async function renderXlsxViewer(node, toolbarEl, stageEl) {
 async function renderCodeOrMarkdownViewer(node, category, toolbarEl, stageEl) {
   const text = await fetchFileText(node);
 
-  toolbarEl.style.display = 'flex';
-  toolbarEl.innerHTML = `
-    <span style="font-size:12.5px; font-weight:700; color:#334155;">${category === 'markdown' ? '📝 Markdown 문서 뷰어' : '📃 텍스트 / 소스 코드 뷰어'}</span>
-    <button type="button" class="btn btn-light" id="copyCodeBtn">📋 내용 복사</button>
-  `;
+  const renderView = () => {
+    toolbarEl.style.display = 'flex';
+    toolbarEl.innerHTML = `
+      <div class="viewer-toolbar-group">
+        <span style="font-size:12.5px; font-weight:700; color:#334155;">${category === 'markdown' ? '📝 Markdown 문서 뷰어' : '📃 텍스트 / 소스 코드 뷰어'}</span>
+        ${category === 'markdown' ? `
+          <button type="button" class="btn btn-light ${repoState.mdMode === 'rendered' ? 'active' : ''}" id="mdRenderedBtn">문서 보기</button>
+          <button type="button" class="btn btn-light ${repoState.mdMode === 'raw' ? 'active' : ''}" id="mdRawBtn">원본 마크다운</button>
+        ` : ''}
+      </div>
+      <button type="button" class="btn btn-light" id="copyCodeBtn">📋 내용 복사</button>
+    `;
 
-  document.getElementById('copyCodeBtn').onclick = () => {
-    navigator.clipboard.writeText(text);
-    document.getElementById('copyCodeBtn').textContent = '✅ 복사 완료';
+    document.getElementById('copyCodeBtn').onclick = () => {
+      navigator.clipboard.writeText(text);
+      document.getElementById('copyCodeBtn').textContent = '✅ 복사 완료';
+    };
+
+    if (category === 'markdown') {
+      document.getElementById('mdRenderedBtn').onclick = () => { repoState.mdMode = 'rendered'; renderView(); };
+      document.getElementById('mdRawBtn').onclick = () => { repoState.mdMode = 'raw'; renderView(); };
+    }
+
+    if (category === 'markdown' && repoState.mdMode === 'rendered') {
+      const rendered = escapeHtml(text)
+        .replace(/^### (.*$)/gim, '<h3>$1</h3>')
+        .replace(/^## (.*$)/gim, '<h2>$1</h2>')
+        .replace(/^# (.*$)/gim, '<h1>$1</h1>')
+        .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+        .replace(/`([^`]+)`/g, '<code style="background:#f1f5f9;padding:2px 5px;border-radius:4px;font-family:JetBrains Mono,monospace;">$1</code>')
+        .replace(/^- (.*$)/gim, '<li>$1</li>')
+        .replace(/\n/g, '<br>');
+      stageEl.innerHTML = `<div class="doc-paper-wrap"><article class="doc-paper">${rendered}</article></div>`;
+    } else {
+      stageEl.innerHTML = `<pre class="code-viewer">${escapeHtml(text)}</pre>`;
+    }
   };
 
-  if (category === 'markdown') {
-    const rendered = text
-      .replace(/^### (.*$)/gim, '<h3>$1</h3>')
-      .replace(/^## (.*$)/gim, '<h2>$1</h2>')
-      .replace(/^# (.*$)/gim, '<h1>$1</h1>')
-      .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
-      .replace(/`([^`]+)`/g, '<code style="background:#f1f5f9;padding:2px 5px;border-radius:4px;font-family:JetBrains Mono,monospace;">$1</code>')
-      .replace(/^- (.*$)/gim, '<li>$1</li>')
-      .replace(/\n/g, '<br>');
-    stageEl.innerHTML = `<div class="doc-paper-wrap"><article class="doc-paper">${rendered}</article></div>`;
-  } else {
-    stageEl.innerHTML = `<pre class="code-viewer">${escapeHtml(text)}</pre>`;
-  }
+  renderView();
 }
 
 /* ============================================================================
- * 9. Utilities, Resizer & Event Bindings
+ * 8. Utilities, Resizer & Event Bindings
  * ============================================================================ */
 function escapeHtml(str) {
   return String(str)
@@ -2405,16 +2219,12 @@ function hideBanner() {
 document.getElementById('repoForm').addEventListener('submit', (e) => {
   e.preventDefault();
   const url = document.getElementById('repoUrlInput').value.trim();
-  if (url.startsWith('demo://')) {
-    loadDemoRepository();
-  } else {
-    loadGithubRepository(url);
-  }
+  loadGithubRepository(url);
 });
 
 document.getElementById('branchSelect').addEventListener('change', (e) => {
   const url = document.getElementById('repoUrlInput').value.trim();
-  if (!url.startsWith('demo://') && !url.startsWith('local://')) {
+  if (!url.startsWith('local://')) {
     loadGithubRepository(url, e.target.value);
   }
 });
@@ -2446,8 +2256,8 @@ document.addEventListener('mouseup', () => {
   }
 });
 
-// Initialize with Built-in Demo Repository
-loadDemoRepository();
+// Auto-load https://ybcho.github.io/axss/ on startup
+loadGithubRepository(DEFAULT_REPO_URL);
 </script>
 </body>
 </html>
