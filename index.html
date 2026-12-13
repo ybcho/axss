@@ -3,8 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="referrer" content="no-referrer">
-<title>AXSS 보안 문서 뷰어 (읽기 전용)</title>
+<title>AXSS Repository 파일 관리자</title>
 <style>
   @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;600;700;800&display=swap');
 
@@ -27,6 +26,20 @@
     box-sizing: border-box;
     margin: 0;
     padding: 0;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  input, select, textarea {
+    -webkit-user-select: text;
+    user-select: text;
+  }
+
+  @media print {
+    html, body {
+      display: none !important;
+      visibility: hidden !important;
+    }
   }
 
   body {
@@ -37,72 +50,6 @@
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    user-select: none;
-    -webkit-user-select: none;
-  }
-
-  input {
-    user-select: text;
-    -webkit-user-select: text;
-  }
-
-  @media print {
-    html, body {
-      display: none !important;
-      visibility: hidden !important;
-    }
-  }
-
-  .security-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 5px 11px;
-    border-radius: 7px;
-    background: rgba(220, 38, 38, 0.16);
-    border: 1px solid rgba(248, 113, 113, 0.45);
-    color: #fecaca;
-    font-size: 12px;
-    font-weight: 700;
-    white-space: nowrap;
-  }
-
-  .readonly-badge {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    padding: 4px 10px;
-    border-radius: 6px;
-    background: #f1f5f9;
-    border: 1px solid #cbd5e1;
-    color: #475569;
-    font-size: 12px;
-    font-weight: 700;
-  }
-
-  .security-toast {
-    position: fixed;
-    bottom: 18px;
-    right: 20px;
-    z-index: 99999;
-    background: rgba(15, 23, 42, 0.95);
-    color: #f8fafc;
-    border: 1px solid rgba(248, 113, 113, 0.6);
-    border-left: 4px solid #ef4444;
-    padding: 10px 16px;
-    border-radius: 8px;
-    font-size: 12.5px;
-    font-weight: 700;
-    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
-    opacity: 0;
-    transform: translateY(10px);
-    pointer-events: none;
-    transition: opacity 0.2s ease, transform 0.2s ease;
-  }
-
-  .security-toast.show {
-    opacity: 1;
-    transform: translateY(0);
   }
 
   /* Top Repository Control Bar */
@@ -187,16 +134,16 @@
     padding: 0 13px;
     border-radius: 7px;
     border: 1px solid transparent;
-    font-family: 'Noto Sans KR', sans-serif;
+    font-family: inherit;
     font-size: 12.5px;
     font-weight: 700;
     cursor: pointer;
     display: inline-flex;
     align-items: center;
+    justify-content: center;
     gap: 5px;
     white-space: nowrap;
     transition: all 0.15s;
-    text-decoration: none;
   }
 
   .btn-primary {
@@ -210,8 +157,8 @@
 
   .btn-dark {
     background: #1e293b;
-    border-color: #334155;
     color: #e2e8f0;
+    border-color: #334155;
   }
 
   .btn-dark:hover {
@@ -221,42 +168,61 @@
 
   .btn-light {
     background: #ffffff;
-    border-color: var(--border-color);
     color: var(--text-sub);
-    height: 28px;
+    border-color: var(--border-color);
+    height: 30px;
     padding: 0 10px;
     font-size: 12px;
   }
 
   .btn-light:hover {
-    background: #f1f5f9;
+    background: #f8fafc;
     color: var(--text-main);
   }
 
   .btn-light.active {
-    background: #eff6ff;
-    border-color: #93c5fd;
+    background: #dbeafe;
     color: #1d4ed8;
+    border-color: #93c5fd;
   }
 
-  /* Main Workspace Split Layout */
-  .workspace {
+  /* Status Banner */
+  .status-banner {
+    background: #eff6ff;
+    color: #1e40af;
+    border-bottom: 1px solid #bfdbfe;
+    padding: 7px 16px;
+    font-size: 12.5px;
+    font-weight: 600;
     display: flex;
-    flex: 1;
-    overflow: hidden;
-    position: relative;
+    align-items: center;
+    justify-content: space-between;
   }
 
-  /* Left Sidebar: Directory Tree */
+  .status-banner.error {
+    background: #fef2f2;
+    color: #b91c1c;
+    border-bottom-color: #fecaca;
+  }
+
+  /* Main Workspace Layout */
+  .workspace {
+    flex: 1;
+    display: flex;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  /* Left Sidebar */
   .sidebar {
-    width: 300px;
+    width: 310px;
     min-width: 220px;
     max-width: 550px;
     background: var(--bg-sidebar);
     border-right: 1px solid var(--border-color);
     display: flex;
     flex-direction: column;
-    user-select: none;
+    min-height: 0;
   }
 
   .sidebar-header {
@@ -270,16 +236,15 @@
 
   .sidebar-title-row {
     display: flex;
-    justify-content: space-between;
     align-items: center;
+    justify-content: space-between;
   }
 
   .sidebar-title {
-    font-size: 11.5px;
+    font-size: 12.5px;
     font-weight: 800;
-    letter-spacing: 0.05em;
-    color: var(--text-muted);
-    text-transform: uppercase;
+    color: var(--text-sub);
+    letter-spacing: 0.02em;
   }
 
   .tree-actions {
@@ -288,89 +253,72 @@
   }
 
   .icon-btn {
-    padding: 3px 7px;
-    font-size: 11px;
-    font-weight: 600;
-    border-radius: 5px;
     border: 1px solid var(--border-light);
     background: #f8fafc;
     color: var(--text-sub);
+    font-size: 11px;
+    font-weight: 600;
+    padding: 3px 7px;
+    border-radius: 5px;
     cursor: pointer;
   }
 
   .icon-btn:hover {
     background: #e2e8f0;
-    color: var(--text-main);
   }
 
   .tree-search {
     width: 100%;
-    height: 29px;
+    height: 30px;
     padding: 0 10px;
-    border-radius: 6px;
     border: 1px solid var(--border-color);
+    border-radius: 6px;
     font-size: 12px;
-    outline: none;
     background: #f8fafc;
+    outline: none;
   }
 
   .tree-search:focus {
-    border-color: var(--primary);
     background: #ffffff;
+    border-color: var(--primary);
   }
 
   .tree-container {
     flex: 1;
     overflow-y: auto;
-    padding: 8px 6px 24px;
-  }
-
-  .tree-node {
-    display: flex;
-    flex-direction: column;
+    padding: 6px 0 18px;
   }
 
   .tree-row {
     display: flex;
     align-items: center;
-    gap: 5px;
-    height: 30px;
-    padding-right: 8px;
-    border-radius: 6px;
+    gap: 6px;
+    height: 29px;
+    padding-right: 10px;
     cursor: pointer;
     font-size: 13px;
     color: var(--text-sub);
+    border-left: 3px solid transparent;
     white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
 
   .tree-row:hover {
     background: var(--bg-hover);
-    color: var(--text-main);
   }
 
   .tree-row.selected {
     background: var(--bg-selected);
     color: #1e3a8a;
     font-weight: 700;
+    border-left-color: var(--primary);
   }
 
   .tree-caret {
-    width: 18px;
-    height: 18px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 10px;
-    color: var(--text-muted);
-    border-radius: 4px;
+    width: 14px;
+    text-align: center;
+    font-size: 11px;
+    color: #64748b;
     flex-shrink: 0;
-  }
-
-  .tree-caret:hover {
-    background: rgba(15, 23, 42, 0.08);
-    color: var(--text-main);
   }
 
   .tree-caret.empty {
@@ -383,30 +331,10 @@
   }
 
   .node-name {
+    flex: 1;
     overflow: hidden;
     text-overflow: ellipsis;
-    flex: 1;
   }
-
-  .ext-pill {
-    font-family: 'JetBrains Mono', monospace;
-    font-size: 9.5px;
-    font-weight: 700;
-    padding: 1px 5px;
-    border-radius: 4px;
-    text-transform: uppercase;
-    flex-shrink: 0;
-  }
-
-  .ext-html { background: #ffedd5; color: #c2410c; }
-  .ext-pdf  { background: #fee2e2; color: #b91c1c; }
-  .ext-hwpx { background: #e0f2fe; color: #0369a1; }
-  .ext-pptx { background: #fef3c7; color: #b45309; }
-  .ext-xlsx { background: #dcfce7; color: #15803d; }
-  .ext-docx { background: #dbeafe; color: #1d4ed8; }
-  .ext-img   { background: #f3e8ff; color: #7e22ce; }
-  .ext-video { background: #ffe4e6; color: #be123c; }
-  .ext-code  { background: #e2e8f0; color: #334155; }
 
   .tree-children {
     display: none;
@@ -416,110 +344,129 @@
     display: block;
   }
 
-  /* Resizable Splitter */
+  /* Extension Badges */
+  .ext-pill {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    font-weight: 700;
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: #e2e8f0;
+    color: #334155;
+    flex-shrink: 0;
+  }
+
+  .ext-img  { background: #dcfce7; color: #166534; }
+  .ext-html { background: #ffedd5; color: #9a3412; }
+  .ext-pdf  { background: #fee2e2; color: #991b1b; }
+  .ext-hwpx { background: #e0f2fe; color: #075985; }
+  .ext-pptx { background: #fef3c7; color: #92400e; }
+  .ext-xlsx { background: #d1fae5; color: #065f46; }
+  .ext-docx { background: #dbeafe; color: #1e40af; }
+  .ext-code { background: #f1f5f9; color: #475569; }
+
+  /* Resizer */
   .resizer {
     width: 5px;
     background: transparent;
     cursor: col-resize;
     transition: background 0.15s;
-    z-index: 10;
+    flex-shrink: 0;
   }
 
   .resizer:hover, .resizer.dragging {
-    background: #3b82f6;
+    background: #93c5fd;
   }
 
-  /* Right Pane: Details & Viewer */
+  /* Main Pane */
   .main-pane {
     flex: 1;
     display: flex;
     flex-direction: column;
+    min-width: 0;
+    min-height: 0;
     background: var(--bg-surface);
-    overflow: hidden;
   }
 
   .breadcrumb-bar {
-    padding: 8px 18px;
+    padding: 8px 16px;
     background: #f8fafc;
     border-bottom: 1px solid var(--border-light);
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .breadcrumbs {
+    display: flex;
+    align-items: center;
+    gap: 6px;
     font-size: 12.5px;
-  }
-
-  
-
-  .crumb-item {
-    color: var(--primary);
-    cursor: pointer;
-    font-weight: 600;
-  }
-
-  .crumb-item:hover {
-    text-decoration: underline;
+    color: var(--text-sub);
   }
 
   .crumb-current {
-    color: var(--text-main);
     font-weight: 700;
+    color: var(--text-main);
   }
 
-  /* Metadata Detail Panel */
+  /* Detail Header Panel */
   .detail-panel {
-    padding: 12px 18px;
-    background: #ffffff;
+    padding: 12px 16px;
     border-bottom: 1px solid var(--border-color);
     display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
     align-items: center;
+    justify-content: space-between;
     gap: 12px;
+    flex-wrap: wrap;
+    background: #ffffff;
   }
 
   .detail-left {
     display: flex;
     flex-direction: column;
-    gap: 5px;
+    gap: 7px;
+    min-width: 0;
   }
 
   .detail-title-row {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
   }
 
   .detail-title {
     font-size: 17px;
     font-weight: 800;
     color: var(--text-main);
+    word-break: break-all;
   }
 
   .detail-meta-grid {
     display: flex;
     flex-wrap: wrap;
-    gap: 14px;
-    font-size: 12px;
-    color: var(--text-muted);
+    gap: 6px;
   }
 
-  .meta-chip strong {
+  .meta-chip {
+    background: #f1f5f9;
+    border: 1px solid var(--border-light);
+    padding: 3px 9px;
+    border-radius: 6px;
+    font-size: 12px;
     color: var(--text-sub);
-    font-weight: 700;
   }
 
   .detail-actions {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    flex-wrap: wrap;
+    display: none;
   }
 
-  /* Viewer Stage */
+  /* Viewer Toolbar & Stage */
   .viewer-toolbar {
-    padding: 7px 18px;
-    background: #f1f5f9;
+    padding: 7px 16px;
+    background: #f8fafc;
     border-bottom: 1px solid var(--border-light);
     display: flex;
     align-items: center;
@@ -532,46 +479,50 @@
     display: flex;
     align-items: center;
     gap: 6px;
+    flex-wrap: wrap;
   }
 
   .viewer-stage {
     flex: 1;
+    min-height: 0;
     overflow: auto;
     position: relative;
     background: #f8fafc;
   }
 
-  /* Folder Content Table */
+  /* Folder View */
   .folder-view {
     padding: 18px;
+    max-width: 1120px;
+    margin: 0 auto;
   }
 
   .folder-summary-cards {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
     gap: 12px;
-    margin-bottom: 16px;
+    margin-bottom: 18px;
   }
 
   .summary-card {
     background: #ffffff;
     border: 1px solid var(--border-light);
     border-radius: 10px;
-    padding: 12px 14px;
+    padding: 13px 15px;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
   }
 
   .summary-label {
     font-size: 11.5px;
+    font-weight: 700;
     color: var(--text-muted);
-    font-weight: 600;
     margin-bottom: 4px;
   }
 
   .summary-val {
-    font-size: 18px;
+    font-size: 20px;
     font-weight: 800;
     color: var(--text-main);
-    font-family: 'JetBrains Mono', monospace;
   }
 
   .file-table {
@@ -586,118 +537,65 @@
 
   .file-table th {
     background: #f1f5f9;
-    color: var(--text-sub);
-    font-weight: 700;
     text-align: left;
     padding: 10px 14px;
+    font-weight: 700;
+    color: var(--text-sub);
     border-bottom: 1px solid var(--border-color);
   }
 
   .file-table td {
-    padding: 9px 14px;
+    padding: 10px 14px;
     border-bottom: 1px solid var(--border-light);
-    color: var(--text-sub);
+    color: var(--text-main);
   }
 
-  .file-table tr:hover td {
-    background: #f8fafc;
+  .file-table tbody tr {
     cursor: pointer;
+    transition: background 0.12s;
+  }
+
+  .file-table tbody tr:hover {
+    background: #eff6ff;
   }
 
   /* Image Viewer */
   .image-viewer-wrap {
     width: 100%;
     height: 100%;
-    min-height: 420px;
     display: flex;
     align-items: center;
     justify-content: center;
     overflow: auto;
     padding: 24px;
-    background-color: #ffffff;
+    background: #e2e8f0;
   }
 
   .image-viewer-wrap.checkerboard {
     background-image:
-      linear-gradient(45deg, #e2e8f0 25%, transparent 25%),
-      linear-gradient(-45deg, #e2e8f0 25%, transparent 25%),
-      linear-gradient(45deg, transparent 75%, #e2e8f0 75%),
-      linear-gradient(-45deg, transparent 75%, #e2e8f0 75%);
+      linear-gradient(45deg, #cbd5e1 25%, transparent 25%),
+      linear-gradient(-45deg, #cbd5e1 25%, transparent 25%),
+      linear-gradient(45deg, transparent 75%, #cbd5e1 75%),
+      linear-gradient(-45deg, transparent 75%, #cbd5e1 75%);
     background-size: 20px 20px;
     background-position: 0 0, 0 10px, 10px -10px, -10px 0;
   }
 
-  .image-viewer-wrap img {
-    max-width: none;
+  #previewImg {
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
     transition: transform 0.15s ease;
-    box-shadow: 0 10px 30px rgba(15, 23, 42, 0.12);
-    border-radius: 4px;
+    box-shadow: 0 10px 28px rgba(15, 23, 42, 0.18);
+    pointer-events: none;
   }
 
-  /* MP4 / Video Player */
-  .video-viewer-wrap {
+  /* HTML Viewer */
+  .html-viewer-grid {
     width: 100%;
     height: 100%;
-    min-height: 420px;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    padding: 24px;
-    background: #0f172a;
-    transition: background 0.2s ease;
-  }
-
-  .video-viewer-wrap.light-bg {
-    background: #f1f5f9;
-  }
-
-  .video-player-shell {
-    width: 100%;
-    max-width: 960px;
-    background: #000000;
-    border-radius: 12px;
-    overflow: hidden;
-    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
-
-  .video-player-shell video {
-    width: 100%;
-    max-height: calc(100vh - 270px);
-    display: block;
-    background: #000000;
-    outline: none;
-  }
-
-  .toolbar-select {
-    height: 28px;
-    padding: 0 8px;
-    border-radius: 6px;
-    border: 1px solid var(--border-color);
-    background: #ffffff;
-    color: var(--text-sub);
-    font-family: 'JetBrains Mono', 'Noto Sans KR', sans-serif;
-    font-size: 12px;
-    font-weight: 700;
-    cursor: pointer;
-    outline: none;
-  }
-
-  .toolbar-select:hover {
-    background: #f1f5f9;
-    color: var(--text-main);
-  }
-
-  /* HTML Split / Preview Viewer */
-  .html-viewer-grid {
     display: grid;
     grid-template-columns: 1fr;
-    width: 100%;
-    height: 100%;
   }
 
   .html-viewer-grid.split {
@@ -711,46 +609,54 @@
     background: #ffffff;
   }
 
-  /* Office Document Paper Layout (DOCX / HWPX) */
-  .doc-paper-wrap {
-    padding: 28px 20px;
-    display: flex;
-    justify-content: center;
-    background: #e2e8f0;
+  /* Code / Text Viewer */
+  .code-viewer {
+    margin: 0;
+    padding: 18px 20px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12.5px;
+    line-height: 1.65;
+    color: #e2e8f0;
+    background: #0f172a;
     min-height: 100%;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+
+  /* Document Paper (HWPX / DOCX / Markdown) */
+  .doc-paper-wrap {
+    padding: 24px 16px;
+    min-height: 100%;
+    background: #e2e8f0;
   }
 
   .doc-paper {
-    width: 100%;
-    max-width: 820px;
+    max-width: 840px;
+    margin: 0 auto;
     background: #ffffff;
-    padding: 44px 52px;
+    padding: 40px 48px;
     border-radius: 6px;
-    box-shadow: 0 10px 30px rgba(15, 23, 42, 0.14);
-    color: #0f172a;
+    box-shadow: 0 4px 20px rgba(15, 23, 42, 0.1);
     line-height: 1.75;
     font-size: 14.5px;
+    color: #1e293b;
   }
 
   .doc-paper h1 {
     font-size: 22px;
-    font-weight: 800;
-    border-bottom: 2px solid #0f172a;
+    margin-bottom: 16px;
     padding-bottom: 10px;
-    margin-bottom: 18px;
+    border-bottom: 2px solid #e2e8f0;
   }
 
   .doc-paper h2 {
     font-size: 17px;
-    font-weight: 700;
-    color: #1e3a8a;
-    margin: 22px 0 10px;
+    margin: 20px 0 10px;
+    color: #0f172a;
   }
 
   .doc-paper h3 {
     font-size: 15px;
-    font-weight: 700;
-    color: #334155;
     margin: 16px 0 8px;
   }
 
@@ -761,13 +667,13 @@
   .doc-paper table {
     width: 100%;
     border-collapse: collapse;
-    margin: 16px 0;
+    margin: 14px 0;
     font-size: 13px;
   }
 
   .doc-paper th, .doc-paper td {
-    border: 1px solid #94a3b8;
-    padding: 8px 11px;
+    border: 1px solid #cbd5e1;
+    padding: 8px 10px;
     text-align: left;
   }
 
@@ -776,199 +682,183 @@
     font-weight: 700;
   }
 
-  /* PPTX Slide Presentation Viewer */
+  /* PPTX Viewer */
   .pptx-workspace {
     display: flex;
     height: 100%;
-    background: #1e293b;
+    min-height: 0;
   }
 
   .pptx-thumbs {
-    width: 190px;
-    background: #0f172a;
-    border-right: 1px solid #334155;
-    overflow-y: auto;
+    width: 210px;
+    background: #1e293b;
     padding: 12px;
+    overflow-y: auto;
     display: flex;
     flex-direction: column;
     gap: 10px;
+    flex-shrink: 0;
   }
 
   .pptx-thumb-item {
-    background: #1e293b;
-    border: 2px solid transparent;
+    background: #334155;
+    color: #e2e8f0;
+    padding: 10px;
     border-radius: 7px;
-    padding: 8px 10px;
-    color: #cbd5e1;
-    cursor: pointer;
     font-size: 12px;
+    cursor: pointer;
+    border: 2px solid transparent;
   }
 
   .pptx-thumb-item.active {
     border-color: #38bdf8;
-    background: #172554;
-    color: #ffffff;
+    background: #0f172a;
   }
 
   .pptx-stage {
     flex: 1;
+    padding: 24px;
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: 28px;
+    background: #cbd5e1;
     overflow: auto;
   }
 
   .pptx-slide-card {
     width: 100%;
-    max-width: 840px;
-    aspect-ratio: 16 / 9;
+    max-width: 860px;
+    min-height: 460px;
     background: #ffffff;
-    border-radius: 10px;
-    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
-    padding: 36px 44px;
+    border-radius: 12px;
+    padding: 36px 42px;
+    box-shadow: 0 12px 30px rgba(15, 23, 42, 0.16);
     display: flex;
     flex-direction: column;
     justify-content: space-between;
-    overflow-y: auto;
+    gap: 20px;
   }
 
   .pptx-slide-title {
     font-size: 24px;
     font-weight: 800;
     color: #0f172a;
-    border-bottom: 3px solid #2563eb;
-    padding-bottom: 10px;
-    margin-bottom: 16px;
+    margin-bottom: 18px;
+    padding-bottom: 12px;
+    border-bottom: 2px solid #2563eb;
   }
 
   .pptx-slide-body {
-    flex: 1;
     display: flex;
     flex-direction: column;
     gap: 10px;
-    font-size: 15.5px;
+    font-size: 15px;
     line-height: 1.6;
-    color: #1e293b;
   }
 
-  /* XLSX Spreadsheet Grid */
+  /* XLSX Viewer */
   .xlsx-wrap {
     display: flex;
     flex-direction: column;
     height: 100%;
-    background: #ffffff;
   }
 
   .xlsx-sheet-tabs {
     display: flex;
     gap: 4px;
-    padding: 8px 14px;
-    background: #f1f5f9;
-    border-bottom: 1px solid var(--border-color);
+    padding: 8px 12px 0;
+    background: #e2e8f0;
+    border-bottom: 1px solid #cbd5e1;
     overflow-x: auto;
   }
 
   .xlsx-tab {
-    padding: 5px 12px;
-    border-radius: 6px;
-    border: 1px solid var(--border-color);
-    background: #ffffff;
+    padding: 6px 14px;
+    border: 1px solid #cbd5e1;
+    border-bottom: none;
+    border-radius: 6px 6px 0 0;
+    background: #f1f5f9;
+    color: #475569;
     font-size: 12px;
     font-weight: 700;
     cursor: pointer;
-    color: var(--text-sub);
-    white-space: nowrap;
   }
 
   .xlsx-tab.active {
-    background: #15803d;
-    border-color: #15803d;
-    color: #ffffff;
+    background: #ffffff;
+    color: #15803d;
   }
 
   .xlsx-grid-scroll {
     flex: 1;
     overflow: auto;
+    background: #ffffff;
   }
 
   .xlsx-table {
     border-collapse: collapse;
-    font-family: 'JetBrains Mono', 'Noto Sans KR', monospace;
     font-size: 12.5px;
     min-width: 100%;
   }
 
-  .xlsx-table th {
-    background: #f8fafc;
+  .xlsx-table th, .xlsx-table td {
     border: 1px solid #cbd5e1;
     padding: 6px 10px;
+    white-space: nowrap;
+  }
+
+  .xlsx-table thead th {
+    background: #f8fafc;
     font-weight: 700;
-    color: #475569;
-    text-align: center;
+    color: #334155;
     position: sticky;
     top: 0;
     z-index: 2;
   }
 
-  .xlsx-table td {
-    border: 1px solid #e2e8f0;
-    padding: 6px 12px;
-    color: #0f172a;
-    white-space: nowrap;
-  }
-
-  .xlsx-table tr:first-child td {
-    background: #f0fdf4;
-    font-weight: 700;
-    color: #14532d;
-  }
-
-  /* Code / Text Viewer */
-  .code-viewer {
-    margin: 0;
-    padding: 18px 22px;
-    font-family: 'JetBrains Mono', monospace;
-    font-size: 13px;
-    line-height: 1.65;
-    color: #0f172a;
-    background: #ffffff;
-    min-height: 100%;
-    white-space: pre-wrap;
-    word-break: break-word;
-  }
-
-  .status-banner {
-    padding: 8px 16px;
-    background: #eff6ff;
-    border-bottom: 1px solid #bfdbfe;
-    color: #1e40af;
-    font-size: 12.5px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-  }
-
-  .status-banner.error {
-    background: #fef2f2;
-    border-color: #fecaca;
-    color: #b91c1c;
+  .xlsx-table tbody th {
+    background: #f8fafc;
+    color: #64748b;
+    text-align: center;
+    width: 42px;
   }
 </style>
 </head>
-<body oncontextmenu="return false;" ondragstart="return false;" onselectstart="return false;">
+<body>
 
-  <!-- Top Read-Only Security Bar -->
-  <header class="topbar" style="justify-content: space-between;">
+  <!-- Top Repository URL Bar -->
+  <header class="topbar">
     <div class="brand-title">
-      <span>📁 AXSS 보안 문서 뷰어</span>
-      <span class="brand-badge">READ-ONLY</span>
+      <span>📁 AXSS RepoExplorer</span>
+      <span class="brand-badge">Universal Viewer</span>
     </div>
 
-    <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
-      <span class="security-pill">🔒 읽기 전용 보안 모드 · 수정·삭제·업로드·GitHub접속 차단</span>
-      <button type="button" class="btn btn-dark" id="reloadRepoBtn" title="문서 목록 새로고침">🔄 새로고침</button>
+    <form class="url-form" id="repoForm">
+      <input
+        type="text"
+        id="repoUrlInput"
+        class="url-input"
+        value="https://ybcho.github.io/axss/"
+        placeholder="Repository URL 입력 (예: https://ybcho.github.io/axss/ 또는 https://github.com/ybcho/axss)"
+        title="GitHub Pages URL 또는 GitHub Repository URL"
+      />
+      <select id="branchSelect" class="branch-select" title="브랜치 선택">
+        <option value="main">main</option>
+      </select>
+      <input
+        type="password"
+        id="tokenInput"
+        class="token-input"
+        placeholder="GitHub Token (선택)"
+        title="비공개 저장소 접근 또는 API 호출 한도 증가용 토큰"
+      />
+      <button type="submit" class="btn btn-primary">불러오기</button>
+    </form>
+
+    <div style="display:flex; gap:6px; align-items:center;">
+      <button type="button" class="btn btn-dark" id="resetDefaultBtn" title="기본 저장소 다시 불러오기">AXSS 기본 URL</button>
+      <button type="button" class="btn btn-dark" id="openLocalFolderBtn" title="내 PC의 로컬 폴더 열기">로컬 폴더</button>
+      <input type="file" id="localFolderInput" webkitdirectory directory multiple style="display:none" />
     </div>
   </header>
 
@@ -980,13 +870,13 @@
     <aside class="sidebar" id="sidebar">
       <div class="sidebar-header">
         <div class="sidebar-title-row">
-          <span class="sidebar-title">📂 문서 탐색기</span>
+          <span class="sidebar-title">📂 Directory Tree</span>
           <div class="tree-actions">
             <button type="button" class="icon-btn" id="expandAllBtn">모두 펼치기</button>
             <button type="button" class="icon-btn" id="collapseAllBtn">모두 접기</button>
           </div>
         </div>
-        <input type="text" id="treeFilterInput" class="tree-search" placeholder="폴더 또는 파일명 검색..." autocomplete="off" />
+        <input type="text" id="treeFilterInput" class="tree-search" placeholder="폴더 또는 파일명 검색..." />
       </div>
       <div class="tree-container" id="treeContainer"></div>
     </aside>
@@ -997,11 +887,8 @@
     <!-- Right Detail & Viewer Pane -->
     <main class="main-pane">
       <div class="breadcrumb-bar">
-        <div style="display:flex; align-items:center; gap:8px; font-weight:700; color:#334155;">
-          <span>📄 선택 항목:</span>
-          <span id="selectedTitleOnly" style="color:#0f172a;">axss</span>
-        </div>
-        <div style="font-size:11.5px; color:#64748b;">지원 포맷: 이미지 · MP4 · HTML · PDF · HWPX · PPTX · XLSX · DOCX · 코드</div>
+        <div class="breadcrumbs" id="breadcrumbs"></div>
+        <div style="font-size:11.5px; color:#64748b;">지원 포맷: 이미지 · HTML · PDF · HWPX · PPTX · XLSX · DOCX · 코드</div>
       </div>
 
       <section class="detail-panel" id="detailPanel">
@@ -1022,202 +909,86 @@
     </main>
   </div>
 
-  <div id="securityToast" class="security-toast" role="status" aria-live="polite"></div>
-
 <script>
 (function () {
   'use strict';
 
-  /* ==========================================================================
-   * 0. Encapsulated Security Configuration & Anti-Tampering / Read-Only Guards
-   * ========================================================================== */
-  const _VAULT = Object.freeze({
-    o: 'ybcho',
-    r: 'axss',
-    b: 'main',
-    apiPrefix: 'https://api.github.com/repos/ybcho/axss/',
-    rawPrefix: 'https://raw.githubusercontent.com/ybcho/axss/'
-  });
-
-  // Private WeakMap storing internal encoded locators (never exposed on DOM or window)
-  const _nodeSecretMap = new WeakMap();
-
-  let toastTimer = null;
-  function showSecurityToast(message) {
-    const toastEl = document.getElementById('securityToast');
-    if (!toastEl) return;
-    toastEl.textContent = '🛡️ ' + message;
-    toastEl.classList.add('show');
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => {
-      toastEl.classList.remove('show');
-    }, 2400);
+  /* ============================================================================
+   * 0. Right-Click, DevTools, View-Source, Copy & Print Protection
+   * ============================================================================ */
+  function isEditableTarget(target) {
+    if (!target || !target.tagName) return false;
+    const tag = target.tagName.toUpperCase();
+    return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable;
   }
 
-  // Strip any URL query string or hash path immediately so direct URL manipulation is neutralized
-  function sanitizeLocationUrl() {
-    if (window.location.search || window.location.hash) {
-      try {
-        window.history.replaceState(null, '', window.location.pathname);
-      } catch (e) { /* ignore */ }
-    }
-  }
-  sanitizeLocationUrl();
-  window.addEventListener('hashchange', () => {
-    sanitizeLocationUrl();
-    showSecurityToast('보안 정책에 따라 URL 직접 경로 접근이 차단되었습니다.');
-  });
-
-  // Lock window.open so external sites (GitHub, raw URLs, popups) can never be opened
-  try {
-    Object.defineProperty(window, 'open', {
-      value: function () {
-        showSecurityToast('보안 정책에 따라 외부 창 열기가 차단되었습니다.');
-        return null;
-      },
-      writable: false,
-      configurable: false
-    });
-  } catch (e) {
-    window.open = function () { return null; };
-  }
-
-  // Strictly enforce Read-Only HTTP GET requests to approved paths only
-  const nativeFetch = window.fetch.bind(window);
-  const blockedFetch = function (resource, init = {}) {
-    const urlStr = typeof resource === 'string'
-      ? resource
-      : (resource && resource.url ? resource.url : '');
-    const method = ((init && init.method) || (resource && resource.method) || 'GET').toUpperCase();
-
-    if (method !== 'GET' && method !== 'HEAD') {
-      showSecurityToast('읽기 전용 모드에서는 수정·삭제·업로드 요청이 차단됩니다.');
-      return Promise.reject(new Error('보안 정책 위반: 쓰기/삭제/업로드 요청이 차단되었습니다.'));
-    }
-
-    const sameOriginBase = window.location.origin && window.location.origin !== 'null'
-      ? window.location.origin + '/'
-      : '';
-
-    const isAllowed =
-      urlStr.startsWith(_VAULT.apiPrefix) ||
-      urlStr.startsWith(_VAULT.rawPrefix) ||
-      urlStr.startsWith('blob:') ||
-      (sameOriginBase && urlStr.startsWith(sameOriginBase));
-
-    if (!isAllowed) {
-      showSecurityToast('허용되지 않은 외부 URL 접속이 차단되었습니다.');
-      return Promise.reject(new Error('보안 정책 위반: 허용되지 않은 외부 URL입니다.'));
-    }
-
-    return nativeFetch(resource, {
-      ...init,
-      method: 'GET',
-      credentials: 'omit',
-      referrerPolicy: 'no-referrer'
-    });
-  };
-
-  try {
-    Object.defineProperty(window, 'fetch', {
-      value: blockedFetch,
-      writable: false,
-      configurable: false
-    });
-  } catch (e) {
-    window.fetch = blockedFetch;
-  }
-
-  // Also block non-GET XMLHttpRequest calls
-  const nativeXhrOpen = XMLHttpRequest.prototype.open;
-  XMLHttpRequest.prototype.open = function (method, url) {
-    const upperMethod = String(method || 'GET').toUpperCase();
-    const urlStr = String(url || '');
-    if (upperMethod !== 'GET' && upperMethod !== 'HEAD') {
-      showSecurityToast('읽기 전용 모드에서는 XHR 쓰기·삭제·업로드가 차단됩니다.');
-      throw new Error('보안 정책 위반: 읽기 전용 모드입니다.');
-    }
-    if (urlStr.includes('github.com/') && !urlStr.startsWith(_VAULT.apiPrefix) && !urlStr.startsWith(_VAULT.rawPrefix)) {
-      showSecurityToast('GitHub 직접 접속이 차단되었습니다.');
-      throw new Error('보안 정책 위반: GitHub 직접 접속 불가');
-    }
-    return nativeXhrOpen.apply(this, arguments);
-  };
-
-  // Block right-click context menu globally
   document.addEventListener('contextmenu', (e) => {
     e.preventDefault();
     e.stopPropagation();
-    showSecurityToast('보안 정책에 따라 오른쪽 마우스 클릭이 차단되었습니다.');
-  }, true);
-
-  // Block drag, drop (upload), copy, and cut operations
-  document.addEventListener('dragstart', (e) => {
-    e.preventDefault();
-  }, true);
-
-  document.addEventListener('dragover', (e) => {
-    e.preventDefault();
-  }, true);
-
-  document.addEventListener('drop', (e) => {
-    e.preventDefault();
-    showSecurityToast('보안 정책에 따라 파일 업로드 및 드롭이 차단되었습니다.');
   }, true);
 
   document.addEventListener('copy', (e) => {
-    e.preventDefault();
-    showSecurityToast('보안 정책에 따라 복사 기능이 차단되었습니다.');
+    if (!isEditableTarget(e.target)) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
   }, true);
 
   document.addEventListener('cut', (e) => {
-    e.preventDefault();
-  }, true);
-
-  // Block DevTools, View-Source, Save, Print, and Copy keyboard shortcuts
-  document.addEventListener('keydown', (e) => {
-    const key = (e.key || '').toUpperCase();
-    const ctrlOrMeta = e.ctrlKey || e.metaKey;
-    const isSearchInput = e.target && e.target.id === 'treeFilterInput';
-
-    if (e.key === 'F12') {
-      e.preventDefault();
-      showSecurityToast('개발자 도구 단축키가 차단되었습니다.');
-      return;
-    }
-
-    if ((ctrlOrMeta && e.shiftKey && ['I', 'J', 'C', 'K'].includes(key)) ||
-        (e.metaKey && e.altKey && ['I', 'J', 'C', 'U'].includes(key))) {
-      e.preventDefault();
-      showSecurityToast('개발자 도구 단축키가 차단되었습니다.');
-      return;
-    }
-
-    if (ctrlOrMeta && ['U', 'S', 'P'].includes(key)) {
-      e.preventDefault();
-      showSecurityToast('보안 정책에 따라 저장·인쇄·소스보기 기능이 차단되었습니다.');
-      return;
-    }
-
-    if (!isSearchInput && ctrlOrMeta && ['C', 'A', 'X'].includes(key)) {
-      e.preventDefault();
-      showSecurityToast('보안 정책에 따라 복사가 차단되었습니다.');
-    }
-  }, true);
-
-  // Block any anchor navigation to external URLs (especially github.com)
-  document.addEventListener('click', (e) => {
-    const anchor = e.target && e.target.closest ? e.target.closest('a') : null;
-    if (anchor) {
+    if (!isEditableTarget(e.target)) {
       e.preventDefault();
       e.stopPropagation();
-      showSecurityToast('보안 정책에 따라 외부 링크 및 GitHub 접속이 차단되었습니다.');
     }
   }, true);
 
-  /* ==========================================================================
+  document.addEventListener('dragstart', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+  }, true);
+
+  document.addEventListener('selectstart', (e) => {
+    if (!isEditableTarget(e.target)) {
+      e.preventDefault();
+    }
+  }, true);
+
+  document.addEventListener('keydown', (e) => {
+    const key = (e.key || '').toLowerCase();
+    const ctrlOrCmd = e.ctrlKey || e.metaKey;
+
+    // Block F12 (DevTools)
+    if (e.key === 'F12' || e.keyCode === 123) {
+      e.preventDefault();
+      e.stopPropagation();
+      return false;
+    }
+
+    // Block DevTools shortcuts: Ctrl+Shift+I/J/C/K, Cmd+Option+I/J/C/U
+    if ((e.ctrlKey && e.shiftKey && ['i', 'j', 'c', 'k'].includes(key)) ||
+        (e.metaKey && e.altKey && ['i', 'j', 'c', 'u'].includes(key))) {
+      e.preventDefault();
+      e.stopPropagation();
+      return false;
+    }
+
+    // Block View Source (Ctrl/Cmd+U), Save (Ctrl/Cmd+S), Print (Ctrl/Cmd+P)
+    if (ctrlOrCmd && ['u', 's', 'p'].includes(key)) {
+      e.preventDefault();
+      e.stopPropagation();
+      return false;
+    }
+
+    // Block Copy / Cut / Select-All outside input controls
+    if (ctrlOrCmd && ['c', 'x', 'a'].includes(key) && !isEditableTarget(e.target)) {
+      e.preventDefault();
+      e.stopPropagation();
+      return false;
+    }
+  }, true);
+
+  /* ============================================================================
    * 1. Pure-JS ZIP Reader (Zero External Dependency for HWPX / DOCX / PPTX / XLSX)
-   * ========================================================================== */
+   * ============================================================================ */
   async function readZipEntries(arrayBuffer) {
     const bytes = new Uint8Array(arrayBuffer);
     const view = new DataView(arrayBuffer);
@@ -1269,71 +1040,68 @@
     return files;
   }
 
-  /* ==========================================================================
-   * 2. Read-Only Repository State & Encapsulated Tree Model (No Path/SHA Exposure)
-   * ========================================================================== */
+  /* ============================================================================
+   * 2. Encapsulated Repository State & Tree Data Model
+   * ============================================================================ */
+  const DEFAULT_REPO_URL = 'https://ybcho.github.io/axss/';
+
+  // Private WeakMap storing internal paths, SHA, raw URLs, and binary payloads
+  const _nodeSecretMap = new WeakMap();
+
   const repoState = {
-    branch: _VAULT.b,
+    sourceType: 'github',
+    repoTitle: 'ybcho/axss',
+    owner: 'ybcho',
+    repo: 'axss',
+    branch: 'main',
     rootNode: null,
     selectedNode: null,
     expandedNodes: new WeakSet(),
-    activeBlobUrl: null,
     imageZoom: 1,
     imageRotate: 0,
     imageChecker: false,
-    videoSpeed: 1,
-    videoLoop: false,
-    videoLightBg: false,
     htmlMode: 'preview',
     mdMode: 'rendered',
     pptxSlideIdx: 0,
     xlsxSheetIdx: 0
   };
 
-  function isSafeRelativePath(rawPath) {
-    if (!rawPath || typeof rawPath !== 'string') return false;
-    if (rawPath.startsWith('/') || rawPath.startsWith('\\') || rawPath.includes('..') || rawPath.includes('\\')) {
-      return false;
-    }
-    return true;
+  function getSecret(node) {
+    return _nodeSecretMap.get(node) || {};
   }
 
-  function createNode(name, type, size = 0, encodedRelPath = '') {
+  function createNode(name, path, type, extra = {}) {
     const node = {
       name,
       type, // 'folder' | 'file'
-      size,
-      content: null,
+      size: extra.size || 0,
       children: type === 'folder' ? [] : null
     };
-    if (encodedRelPath) {
-      _nodeSecretMap.set(node, encodedRelPath);
-    }
+    _nodeSecretMap.set(node, {
+      path,
+      sha: extra.sha || '',
+      content: extra.content || null,
+      downloadUrl: extra.downloadUrl || null,
+      pagesUrl: extra.pagesUrl || null,
+      fileObj: extra.fileObj || null
+    });
     return node;
   }
 
-  function insertPathIntoTree(root, fullPath, type, size = 0) {
-    if (!isSafeRelativePath(fullPath)) return;
+  function insertPathIntoTree(root, fullPath, type, extra = {}) {
     const parts = fullPath.split('/').filter(Boolean);
-    if (!parts.length) return;
-
     let curr = root;
-    let accParts = [];
+    let currPath = '';
     for (let i = 0; i < parts.length; i++) {
       const part = parts[i];
-      if (part === '.' || part === '..') return;
-      accParts.push(encodeURIComponent(part));
+      currPath = currPath ? `${currPath}/${part}` : part;
       const isLast = i === parts.length - 1;
       const nodeType = isLast ? type : 'folder';
-
       let child = curr.children.find(c => c.name === part);
       if (!child) {
-        child = createNode(
-          part,
-          nodeType,
-          isLast ? size : 0,
-          isLast && type === 'file' ? accParts.join('/') : ''
-        );
+        child = createNode(part, currPath, nodeType, isLast ? extra : {
+          pagesUrl: extra.pagesBase ? `${extra.pagesBase}${currPath.split('/').map(encodeURIComponent).join('/')}/` : null
+        });
         curr.children.push(child);
       }
       curr = child;
@@ -1349,63 +1117,215 @@
     node.children.forEach(sortTree);
   }
 
-  /* ==========================================================================
-   * 3. Fixed Read-Only Repository Loader
-   * ========================================================================== */
-  async function loadReadOnlyRepository() {
+  /* ============================================================================
+   * 3. URL Parser (Supports GitHub Pages & github.com URLs)
+   * ============================================================================ */
+  function parseRepositoryUrl(rawUrl) {
+    const cleaned = rawUrl.trim().replace(/\.git$/, '');
+
+    const pagesProjectMatch = cleaned.match(/^https?:\/\/([a-zA-Z0-9-]+)\.github\.io\/([^\/?#]+)(?:\/([^?#]*))?/i);
+    if (pagesProjectMatch) {
+      const owner = pagesProjectMatch[1];
+      const repo = pagesProjectMatch[2];
+      const subPath = (pagesProjectMatch[3] || '').replace(/\/+$/, '');
+      return {
+        owner,
+        repo,
+        branch: '',
+        subPath,
+        pagesBaseUrl: `https://${owner}.github.io/${repo}/`
+      };
+    }
+
+    const pagesRootMatch = cleaned.match(/^https?:\/\/([a-zA-Z0-9-]+)\.github\.io\/?(?:\/([^?#]*))?$/i);
+    if (pagesRootMatch) {
+      const owner = pagesRootMatch[1];
+      const repo = `${owner}.github.io`;
+      const subPath = (pagesRootMatch[2] || '').replace(/\/+$/, '');
+      return {
+        owner,
+        repo,
+        branch: '',
+        subPath,
+        pagesBaseUrl: `https://${owner}.github.io/`
+      };
+    }
+
+    const githubMatch = cleaned.match(/github\.com\/([^\/]+)\/([^\/?#]+)(?:\/(?:tree|blob)\/([^\/]+)(?:\/([^?#]*))?)?/i);
+    if (githubMatch) {
+      const owner = githubMatch[1];
+      const repo = githubMatch[2];
+      return {
+        owner,
+        repo,
+        branch: githubMatch[3] || '',
+        subPath: (githubMatch[4] || '').replace(/\/+$/, ''),
+        pagesBaseUrl: `https://${owner}.github.io/${repo}/`
+      };
+    }
+
+    const shortMatch = cleaned.match(/^([a-zA-Z0-9_.-]+)\/([a-zA-Z0-9_.-]+)$/);
+    if (shortMatch) {
+      const owner = shortMatch[1];
+      const repo = shortMatch[2];
+      return {
+        owner,
+        repo,
+        branch: '',
+        subPath: '',
+        pagesBaseUrl: `https://${owner}.github.io/${repo}/`
+      };
+    }
+
+    return null;
+  }
+
+  /* ============================================================================
+   * 4. GitHub Repository Loader
+   * ============================================================================ */
+  async function loadGithubRepository(url, requestedBranch = '') {
+    const parsed = parseRepositoryUrl(url);
+    if (!parsed) {
+      showBanner('올바른 Repository URL을 입력하세요. 예: https://ybcho.github.io/axss/ 또는 https://github.com/ybcho/axss', true);
+      return;
+    }
+
+    const token = document.getElementById('tokenInput').value.trim();
     const headers = { 'Accept': 'application/vnd.github.v3+json' };
-    showBanner('보안 문서 저장소 목록을 읽기 전용으로 불러오는 중...', false);
+    if (token) headers['Authorization'] = `Bearer ${token}`;
+
+    showBanner('저장소 디렉토리 구조를 불러오는 중...', false);
 
     try {
-      const repoRes = await fetch(
-        `${_VAULT.apiPrefix.slice(0, -1)}`,
-        { headers }
-      );
+      const repoRes = await fetch(`https://api.github.com/repos/${parsed.owner}/${parsed.repo}`, { headers });
       if (!repoRes.ok) {
-        throw new Error(`문서 저장소 조회 실패 (HTTP ${repoRes.status})`);
+        if (repoRes.status === 403) {
+          throw new Error('GitHub API 요청 한도 초과(403)입니다. 우측 상단 GitHub Token을 입력하거나 잠시 후 다시 시도하세요.');
+        }
+        throw new Error(`저장소 조회 실패 (HTTP ${repoRes.status}): URL 또는 접근 권한을 확인하세요.`);
       }
       const repoInfo = await repoRes.json();
-      const targetBranch = repoInfo.default_branch || _VAULT.b;
+      const targetBranch = requestedBranch || parsed.branch || repoInfo.default_branch || 'main';
+
+      const branchesRes = await fetch(`https://api.github.com/repos/${parsed.owner}/${parsed.repo}/branches?per_page=50`, { headers });
+      if (branchesRes.ok) {
+        const branches = await branchesRes.json();
+        const branchSelect = document.getElementById('branchSelect');
+        branchSelect.innerHTML = branches
+          .map(b => `<option value="${escapeHtml(b.name)}" ${b.name === targetBranch ? 'selected' : ''}>${escapeHtml(b.name)}</option>`)
+          .join('');
+      }
 
       const treeRes = await fetch(
-        `${_VAULT.apiPrefix}git/trees/${encodeURIComponent(targetBranch)}?recursive=1`,
+        `https://api.github.com/repos/${parsed.owner}/${parsed.repo}/git/trees/${encodeURIComponent(targetBranch)}?recursive=1`,
         { headers }
       );
       if (!treeRes.ok) {
-        throw new Error(`파일 목록 조회 실패 (HTTP ${treeRes.status})`);
+        throw new Error(`파일 트리 조회 실패 (HTTP ${treeRes.status})`);
       }
       const treeData = await treeRes.json();
 
-      const root = createNode(_VAULT.r, 'folder', 0);
+      const pagesBase = parsed.pagesBaseUrl;
+      const rawBase = `https://raw.githubusercontent.com/${parsed.owner}/${parsed.repo}/${encodeURIComponent(targetBranch)}`;
+
+      const root = createNode(parsed.repo, '', 'folder', {
+        pagesUrl: pagesBase
+      });
 
       for (const item of treeData.tree) {
-        if (!isSafeRelativePath(item.path)) continue;
+        const encodedPath = item.path.split('/').map(encodeURIComponent).join('/');
         if (item.type === 'tree') {
-          insertPathIntoTree(root, item.path, 'folder', 0);
+          insertPathIntoTree(root, item.path, 'folder', {
+            sha: item.sha,
+            pagesBase,
+            pagesUrl: `${pagesBase}${encodedPath}/`
+          });
         } else if (item.type === 'blob') {
-          insertPathIntoTree(root, item.path, 'file', item.size || 0);
+          insertPathIntoTree(root, item.path, 'file', {
+            size: item.size || 0,
+            sha: item.sha,
+            pagesBase,
+            downloadUrl: `${rawBase}/${encodedPath}`,
+            pagesUrl: `${pagesBase}${encodedPath}`
+          });
         }
       }
       sortTree(root);
 
+      repoState.sourceType = 'github';
+      repoState.repoTitle = `${parsed.owner}/${parsed.repo}`;
+      repoState.owner = parsed.owner;
+      repoState.repo = parsed.repo;
       repoState.branch = targetBranch;
       repoState.rootNode = root;
       repoState.expandedNodes = new WeakSet([root]);
-      hideBanner();
+
+      if (treeData.truncated) {
+        showBanner('대형 저장소로 인해 일부 하위 항목이 생략되었습니다. (GitHub API 제한)', false);
+      } else {
+        hideBanner();
+      }
 
       renderTree();
+
+      if (parsed.subPath) {
+        const targetNode = findNodeByPath(root, parsed.subPath);
+        if (targetNode) {
+          expandParentsOfNode(root, targetNode);
+          renderTree();
+          selectNode(targetNode);
+          return;
+        }
+      }
       selectNode(root);
     } catch (err) {
       showBanner(err.message, true);
     }
   }
 
-  /* ==========================================================================
-   * 4. Tree Navigation Rendering & Expand/Collapse Logic
-   * ========================================================================== */
+  function resetToDefaultAxss() {
+    document.getElementById('repoUrlInput').value = DEFAULT_REPO_URL;
+    loadGithubRepository(DEFAULT_REPO_URL);
+  }
+
+  /* ============================================================================
+   * 5. Local Folder Loader (<input webkitdirectory>)
+   * ============================================================================ */
+  document.getElementById('localFolderInput').addEventListener('change', (e) => {
+    const fileList = Array.from(e.target.files || []);
+    if (!fileList.length) return;
+
+    const firstRel = fileList[0].webkitRelativePath || fileList[0].name;
+    const rootName = firstRel.split('/')[0] || 'LocalFolder';
+    const root = createNode(rootName, '', 'folder');
+
+    for (const file of fileList) {
+      const rel = file.webkitRelativePath || file.name;
+      const subPath = rel.includes('/') ? rel.split('/').slice(1).join('/') : rel;
+      if (!subPath) continue;
+      insertPathIntoTree(root, subPath, 'file', {
+        size: file.size,
+        fileObj: file
+      });
+    }
+    sortTree(root);
+
+    repoState.sourceType = 'local';
+    repoState.repoTitle = rootName;
+    repoState.rootNode = root;
+    repoState.expandedNodes = new WeakSet([root]);
+    document.getElementById('repoUrlInput').value = `local://${rootName}`;
+    hideBanner();
+
+    renderTree();
+    selectNode(root);
+  });
+
+  /* ============================================================================
+   * 6. Tree Navigation Rendering & Expand/Collapse Logic
+   * ============================================================================ */
   function getFileCategory(filename) {
     const ext = (filename.split('.').pop() || '').toLowerCase();
-    if (['mp4', 'webm', 'mov', 'm4v', 'ogv'].includes(ext)) return 'video';
     if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp', 'ico'].includes(ext)) return 'image';
     if (['html', 'htm'].includes(ext)) return 'html';
     if (ext === 'pdf') return 'pdf';
@@ -1422,18 +1342,39 @@
     const ext = (node.name.split('.').pop() || 'FILE').toUpperCase();
     const cat = getFileCategory(node.name);
     const map = {
-      image:    { cls: 'ext-img',   icon: '🖼️' },
-      video:    { cls: 'ext-video', icon: '🎬' },
-      html:     { cls: 'ext-html',  icon: '🌐' },
-      pdf:      { cls: 'ext-pdf',   icon: '📕' },
-      hwpx:     { cls: 'ext-hwpx',  icon: '📘' },
-      pptx:     { cls: 'ext-pptx',  icon: '📙' },
-      xlsx:     { cls: 'ext-xlsx',  icon: '📗' },
-      docx:     { cls: 'ext-docx',  icon: '📄' },
-      markdown: { cls: 'ext-code',  icon: '📝' },
-      code:     { cls: 'ext-code',  icon: '📃' }
+      image:    { cls: 'ext-img',  icon: '🖼️' },
+      html:     { cls: 'ext-html', icon: '🌐' },
+      pdf:      { cls: 'ext-pdf',  icon: '📕' },
+      hwpx:     { cls: 'ext-hwpx', icon: '📘' },
+      pptx:     { cls: 'ext-pptx', icon: '📙' },
+      xlsx:     { cls: 'ext-xlsx', icon: '📗' },
+      docx:     { cls: 'ext-docx', icon: '📄' },
+      markdown: { cls: 'ext-code', icon: '📝' },
+      code:     { cls: 'ext-code', icon: '📃' }
     };
     return { label: ext.slice(0, 5), cls: map[cat].cls, icon: map[cat].icon };
+  }
+
+  function findNodeByPath(node, targetPath) {
+    if (!node) return null;
+    if (getSecret(node).path === targetPath) return node;
+    if (!node.children) return null;
+    for (const child of node.children) {
+      const found = findNodeByPath(child, targetPath);
+      if (found) return found;
+    }
+    return null;
+  }
+
+  function expandParentsOfNode(curr, targetNode) {
+    if (!curr || !curr.children) return false;
+    for (const child of curr.children) {
+      if (child === targetNode || expandParentsOfNode(child, targetNode)) {
+        repoState.expandedNodes.add(curr);
+        return true;
+      }
+    }
+    return false;
   }
 
   function expandAllDirs(expand) {
@@ -1503,7 +1444,6 @@
       const nameSpan = document.createElement('span');
       nameSpan.className = 'node-name';
       nameSpan.textContent = node.name;
-      // Never expose parent/full path in tooltip
       nameSpan.title = node.name;
 
       row.appendChild(caret);
@@ -1555,9 +1495,9 @@
     if (rootEl) container.appendChild(rootEl);
   }
 
-  /* ==========================================================================
-   * 5. Read-Only File Data Fetching & Multi-Format Viewers
-   * ========================================================================== */
+  /* ============================================================================
+   * 7. File Content Fetching & Universal Multi-Format Viewers
+   * ============================================================================ */
   function formatBytes(bytes) {
     if (!bytes || bytes === 0) return '0 B';
     const k = 1024;
@@ -1567,50 +1507,52 @@
   }
 
   async function fetchFileBytes(node) {
-    if (node.content instanceof Uint8Array) return node.content;
-    if (typeof node.content === 'string') return new TextEncoder().encode(node.content);
-
-    const encodedRelPath = _nodeSecretMap.get(node);
-    if (!encodedRelPath) throw new Error('문서 데이터를 불러올 수 없습니다.');
-
-    // Prefer same-origin relative fetch when hosted on ybcho.github.io/axss/ so GitHub raw URL is not even called
-    const isSameHostedPages =
-      window.location.hostname === `${_VAULT.o}.github.io` &&
-      window.location.pathname.startsWith(`/${_VAULT.r}`);
-
-    const targetUrl = isSameHostedPages
-      ? `./${encodedRelPath}`
-      : `${_VAULT.rawPrefix}${encodeURIComponent(repoState.branch)}/${encodedRelPath}`;
-
-    const res = await fetch(targetUrl, { method: 'GET' });
-    if (!res.ok) throw new Error(`문서 데이터 로드 실패 (HTTP ${res.status})`);
-    const buf = await res.arrayBuffer();
-    node.content = new Uint8Array(buf);
-    return node.content;
+    const secret = getSecret(node);
+    if (secret.content instanceof Uint8Array) return secret.content;
+    if (typeof secret.content === 'string') return new TextEncoder().encode(secret.content);
+    if (secret.fileObj) {
+      const buf = await secret.fileObj.arrayBuffer();
+      secret.content = new Uint8Array(buf);
+      return secret.content;
+    }
+    if (secret.downloadUrl) {
+      const token = document.getElementById('tokenInput').value.trim();
+      const headers = token ? { 'Authorization': `Bearer ${token}` } : {};
+      const res = await fetch(secret.downloadUrl, { headers });
+      if (!res.ok) throw new Error(`파일 불러오기 실패 (HTTP ${res.status})`);
+      const buf = await res.arrayBuffer();
+      secret.content = new Uint8Array(buf);
+      return secret.content;
+    }
+    throw new Error('파일 데이터를 불러올 수 없습니다.');
   }
 
   async function fetchFileText(node) {
-    if (typeof node.content === 'string') return node.content;
+    const secret = getSecret(node);
+    if (typeof secret.content === 'string') return secret.content;
     const bytes = await fetchFileBytes(node);
     return new TextDecoder('utf-8').decode(bytes);
   }
 
+  // Show only the currently selected item's name (no parent path hierarchy)
+  function renderBreadcrumbs(node) {
+    const bc = document.getElementById('breadcrumbs');
+    bc.innerHTML = '';
+    const icon = node.type === 'folder' ? '📁' : '📄';
+    const span = document.createElement('span');
+    span.className = 'crumb-current';
+    span.textContent = `${icon} 선택 항목: ${node.name}`;
+    bc.appendChild(span);
+  }
+
   async function selectNode(node) {
-    if (repoState.activeBlobUrl) {
-      URL.revokeObjectURL(repoState.activeBlobUrl);
-      repoState.activeBlobUrl = null;
-    }
     repoState.selectedNode = node;
     repoState.imageZoom = 1;
     repoState.imageRotate = 0;
     repoState.pptxSlideIdx = 0;
     repoState.xlsxSheetIdx = 0;
 
-    // Keep URL clean with zero path exposure
-    sanitizeLocationUrl();
-
-    // Show only current item's name (no parent directory breadcrumb trail)
-    document.getElementById('selectedTitleOnly').textContent = node.name;
+    renderBreadcrumbs(node);
 
     const badgeInfo = getExtBadgeInfo(node);
     document.getElementById('detailIcon').textContent = badgeInfo.icon;
@@ -1624,8 +1566,7 @@
     const toolbarEl = document.getElementById('viewerToolbar');
     const stageEl = document.getElementById('viewerStage');
 
-    // 읽기 전용 보안 배지만 표시
-    actionsEl.innerHTML = `<span class="readonly-badge">🔒 읽기 전용 (다운로드·외부접속 차단)</span>`;
+    actionsEl.innerHTML = '';
     toolbarEl.style.display = 'none';
     toolbarEl.innerHTML = '';
 
@@ -1634,7 +1575,7 @@
       const subFiles = node.children.filter(c => c.type === 'file').length;
       const totalBytes = node.children.reduce((acc, c) => acc + (c.size || 0), 0);
 
-      // 경로 및 상위 경로 완전 삭제
+      // Path exposure completely removed
       metaGrid.innerHTML = `
         <span class="meta-chip"><strong>하위 폴더:</strong> ${subFolders}개</span>
         <span class="meta-chip"><strong>하위 파일:</strong> ${subFiles}개</span>
@@ -1645,20 +1586,18 @@
       return;
     }
 
-    // File Selected: 경로 및 SHA 완전 삭제
+    // File Selected: Path & SHA exposure completely removed
     const category = getFileCategory(node.name);
     metaGrid.innerHTML = `
       <span class="meta-chip"><strong>양식 분류:</strong> ${category.toUpperCase()}</span>
       <span class="meta-chip"><strong>파일 크기:</strong> ${formatBytes(node.size)}</span>
     `;
 
-    stageEl.innerHTML = '<div style="padding:32px; color:#64748b; font-weight:600;">보안 뷰어에서 문서를 불러오는 중입니다...</div>';
+    stageEl.innerHTML = '<div style="padding:32px; color:#64748b; font-weight:600;">문서 내용을 불러와 분석하는 중입니다...</div>';
 
     try {
       if (category === 'image') {
         await renderImageViewer(node, toolbarEl, stageEl);
-      } else if (category === 'video') {
-        await renderVideoViewer(node, toolbarEl, stageEl);
       } else if (category === 'html') {
         await renderHtmlViewer(node, toolbarEl, stageEl);
       } else if (category === 'pdf') {
@@ -1679,7 +1618,7 @@
     }
   }
 
-  /* Folder Directory Table View */
+  /* Folder Directory Table View (Relative path column completely removed) */
   function renderFolderView(folderNode, stageEl) {
     const subFolders = folderNode.children.filter(c => c.type === 'folder').length;
     const subFiles = folderNode.children.filter(c => c.type === 'file').length;
@@ -1731,7 +1670,6 @@
     const ext = node.name.split('.').pop().toLowerCase();
     const mime = ext === 'svg' ? 'image/svg+xml' : `image/${ext === 'jpg' ? 'jpeg' : ext}`;
     const url = URL.createObjectURL(new Blob([bytes], { type: mime }));
-    repoState.activeBlobUrl = url;
 
     toolbarEl.style.display = 'flex';
     toolbarEl.innerHTML = `
@@ -1769,194 +1707,24 @@
     };
   }
 
-  /* 1-B. MP4 / Video Player (Download & Right-Click Disabled) */
-  function formatDuration(sec) {
-    if (!Number.isFinite(sec) || sec < 0) return '00:00';
-    const h = Math.floor(sec / 3600);
-    const m = Math.floor((sec % 3600) / 60);
-    const s = Math.floor(sec % 60);
-    if (h > 0) {
-      return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
-    }
-    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
-  }
+  /* 2. HTML Viewer (Preview / Source / Split with protection guard) */
+  function prepareProtectedPreviewHtml(htmlStr, node) {
+    const pagesUrl = getSecret(node).pagesUrl;
+    const baseTag = pagesUrl && !/<base\s/i.test(htmlStr)
+      ? `<base href="${pagesUrl.replace(/[^\/]*$/, '')}">`
+      : '';
 
-  async function renderVideoViewer(node, toolbarEl, stageEl) {
-    const ext = (node.name.split('.').pop() || 'mp4').toLowerCase();
-    const mimeMap = {
-      mp4: 'video/mp4',
-      m4v: 'video/mp4',
-      webm: 'video/webm',
-      ogv: 'video/ogg',
-      mov: 'video/quicktime'
-    };
-    const mime = mimeMap[ext] || 'video/mp4';
-
-    const bytes = await fetchFileBytes(node);
-    const videoSrc = URL.createObjectURL(new Blob([bytes], { type: mime }));
-    repoState.activeBlobUrl = videoSrc;
-
-    toolbarEl.style.display = 'flex';
-    toolbarEl.innerHTML = `
-      <div class="viewer-toolbar-group">
-        <button type="button" class="btn btn-light" id="vidPlayPauseBtn">▶ 재생</button>
-        <select id="vidSpeedSelect" class="toolbar-select" title="재생 속도 선택">
-          <option value="0.5">0.5x</option>
-          <option value="0.75">0.75x</option>
-          <option value="1" selected>1.0x (보통)</option>
-          <option value="1.25">1.25x</option>
-          <option value="1.5">1.5x</option>
-          <option value="2">2.0x</option>
-        </select>
-        <button type="button" class="btn btn-light ${repoState.videoLoop ? 'active' : ''}" id="vidLoopBtn">🔁 반복 재생</button>
-        <button type="button" class="btn btn-light" id="vidPipBtn">📺 PIP 모드</button>
-        <button type="button" class="btn btn-light" id="vidFullscreenBtn">⛶ 전체 화면</button>
-        <button type="button" class="btn btn-light ${repoState.videoLightBg ? 'active' : ''}" id="vidBgToggleBtn">${repoState.videoLightBg ? '🌙 극장 모드' : '☀️ 밝은 배경'}</button>
-      </div>
-      <span id="vidMetaInfo" style="font-size:12px; font-weight:700; color:#475569;">🎬 MP4 비디오 로딩 중...</span>
-    `;
-
-    stageEl.innerHTML = `
-      <div class="video-viewer-wrap ${repoState.videoLightBg ? 'light-bg' : ''}" id="vidWrap">
-        <div class="video-player-shell">
-          <video id="repoVideoPlayer" controls controlsList="nodownload noremoteplayback" preload="metadata" playsinline ${repoState.videoLoop ? 'loop' : ''}></video>
-        </div>
-      </div>
-    `;
-
-    const videoEl = document.getElementById('repoVideoPlayer');
-    const wrapEl = document.getElementById('vidWrap');
-    const playPauseBtn = document.getElementById('vidPlayPauseBtn');
-    const speedSelect = document.getElementById('vidSpeedSelect');
-    const loopBtn = document.getElementById('vidLoopBtn');
-    const pipBtn = document.getElementById('vidPipBtn');
-    const fullscreenBtn = document.getElementById('vidFullscreenBtn');
-    const bgToggleBtn = document.getElementById('vidBgToggleBtn');
-    const metaInfoEl = document.getElementById('vidMetaInfo');
-
-    videoEl.src = videoSrc;
-    videoEl.playbackRate = repoState.videoSpeed;
-    speedSelect.value = String(repoState.videoSpeed);
-
-    videoEl.addEventListener('contextmenu', (e) => {
-      e.preventDefault();
-      showSecurityToast('보안 정책에 따라 동영상 오른쪽 클릭이 차단되었습니다.');
-    });
-
-    videoEl.addEventListener('loadedmetadata', () => {
-      const w = videoEl.videoWidth || 0;
-      const h = videoEl.videoHeight || 0;
-      const dur = formatDuration(videoEl.duration);
-      metaInfoEl.textContent = `해상도: ${w} × ${h} px · 재생 시간: ${dur}`;
-    });
-
-    videoEl.addEventListener('play', () => {
-      playPauseBtn.textContent = '⏸ 일시정지';
-      playPauseBtn.classList.add('active');
-    });
-
-    videoEl.addEventListener('pause', () => {
-      playPauseBtn.textContent = '▶ 재생';
-      playPauseBtn.classList.remove('active');
-    });
-
-    videoEl.addEventListener('error', () => {
-      metaInfoEl.textContent = '⚠️ 비디오 로드 실패';
-      stageEl.innerHTML = `
-        <div style="padding:32px; text-align:center; color:#b91c1c;">
-          <p style="font-weight:800; font-size:15px; margin-bottom:8px;">⚠️ MP4 비디오를 재생할 수 없습니다.</p>
-          <p style="font-size:13px; color:#475569;">브라우저에서 지원하지 않는 코덱이거나 데이터 로드에 실패했습니다.</p>
-        </div>
-      `;
-    });
-
-    playPauseBtn.onclick = () => {
-      if (videoEl.paused) {
-        videoEl.play();
-      } else {
-        videoEl.pause();
-      }
-    };
-
-    speedSelect.onchange = () => {
-      repoState.videoSpeed = parseFloat(speedSelect.value) || 1;
-      videoEl.playbackRate = repoState.videoSpeed;
-    };
-
-    loopBtn.onclick = () => {
-      repoState.videoLoop = !repoState.videoLoop;
-      videoEl.loop = repoState.videoLoop;
-      loopBtn.classList.toggle('active', repoState.videoLoop);
-    };
-
-    pipBtn.onclick = async () => {
-      try {
-        if (document.pictureInPictureElement) {
-          await document.exitPictureInPicture();
-        } else if (document.pictureInPictureEnabled && videoEl.requestPictureInPicture) {
-          await videoEl.requestPictureInPicture();
-        } else {
-          alert('현재 브라우저에서 PIP(화면 속 화면) 모드를 지원하지 않습니다.');
-        }
-      } catch (err) {
-        console.warn('PIP 전환 실패:', err);
-      }
-    };
-
-    fullscreenBtn.onclick = () => {
-      if (videoEl.requestFullscreen) {
-        videoEl.requestFullscreen();
-      } else if (videoEl.webkitEnterFullscreen) {
-        videoEl.webkitEnterFullscreen();
-      }
-    };
-
-    bgToggleBtn.onclick = () => {
-      repoState.videoLightBg = !repoState.videoLightBg;
-      wrapEl.classList.toggle('light-bg', repoState.videoLightBg);
-      bgToggleBtn.classList.toggle('active', repoState.videoLightBg);
-      bgToggleBtn.textContent = repoState.videoLightBg ? '🌙 극장 모드' : '☀️ 밝은 배경';
-    };
-  }
-
-  /* 2. HTML Viewer (Sandboxed & Right-Click / External Link Blocked) */
-  function wrapSecureHtmlPreview(htmlStr) {
-    const guardInjection = [
-      '<style>',
-      '  body, * { user-select: none !important; -webkit-user-select: none !important; }',
-      '  @media print { body { display: none !important; } }',
-      '</style>',
-      '<script>',
-      '  document.addEventListener("contextmenu", function(e) { e.preventDefault(); }, true);',
-      '  document.addEventListener("copy", function(e) { e.preventDefault(); }, true);',
-      '  document.addEventListener("dragstart", function(e) { e.preventDefault(); }, true);',
-      '  document.addEventListener("keydown", function(e) {',
-      '    var k = (e.key || "").toUpperCase();',
-      '    if (e.key === "F12" || ((e.ctrlKey || e.metaKey) && ["U","S","P","C","A"].indexOf(k) !== -1)) {',
-      '      e.preventDefault();',
-      '    }',
-      '  }, true);',
-      '  document.addEventListener("click", function(e) {',
-      '    var a = e.target && e.target.closest ? e.target.closest("a") : null;',
-      '    if (a) {',
-      '      var href = (a.getAttribute("href") || "").trim();',
-      '      if (href && href.charAt(0) !== "#") {',
-      '        e.preventDefault();',
-      '      }',
-      '    }',
-      '  }, true);',
-      '<\/script>'
-    ].join('\n');
+    const guardHead = `${baseTag}<style>*{-webkit-user-select:none!important;user-select:none!important;}@media print{html,body{display:none!important;}}</style><script>(function(){document.addEventListener('contextmenu',function(e){e.preventDefault();},true);document.addEventListener('copy',function(e){e.preventDefault();},true);document.addEventListener('cut',function(e){e.preventDefault();},true);document.addEventListener('dragstart',function(e){e.preventDefault();},true);document.addEventListener('keydown',function(e){var k=(e.key||'').toLowerCase(),c=e.ctrlKey||e.metaKey;if(e.key==='F12'||e.keyCode===123||(e.ctrlKey&&e.shiftKey&&['i','j','c','k'].indexOf(k)!==-1)||(e.metaKey&&e.altKey&&['i','j','c','u'].indexOf(k)!==-1)||(c&&['u','s','p','c','x','a'].indexOf(k)!==-1)){e.preventDefault();e.stopPropagation();}},true);})();<\/script>`;
 
     if (/<head[^>]*>/i.test(htmlStr)) {
-      return htmlStr.replace(/<head[^>]*>/i, (m) => `${m}\n${guardInjection}`);
+      return htmlStr.replace(/<head[^>]*>/i, (m) => `${m}${guardHead}`);
     }
-    return `${guardInjection}\n${htmlStr}`;
+    return `${guardHead}\n${htmlStr}`;
   }
 
   async function renderHtmlViewer(node, toolbarEl, stageEl) {
     const htmlCode = await fetchFileText(node);
-    const previewHtml = wrapSecureHtmlPreview(htmlCode);
+    const previewHtml = prepareProtectedPreviewHtml(htmlCode, node);
 
     const renderMode = () => {
       toolbarEl.style.display = 'flex';
@@ -1966,7 +1734,7 @@
           <button type="button" class="btn btn-light ${repoState.htmlMode === 'code' ? 'active' : ''}" data-mode="code">💻 HTML 소스 보기</button>
           <button type="button" class="btn btn-light ${repoState.htmlMode === 'split' ? 'active' : ''}" data-mode="split">◫ 분할 보기</button>
         </div>
-        <span style="font-size:12px; color:#64748b;">🔒 Protected Read-Only HTML Preview</span>
+        <span style="font-size:12px; color:#64748b;">Protected HTML Preview</span>
       `;
 
       toolbarEl.querySelectorAll('button[data-mode]').forEach(btn => {
@@ -1974,14 +1742,14 @@
       });
 
       if (repoState.htmlMode === 'preview') {
-        stageEl.innerHTML = `<div class="html-viewer-grid"><iframe class="html-iframe" sandbox="allow-scripts" id="htmlFrame"></iframe></div>`;
+        stageEl.innerHTML = `<div class="html-viewer-grid"><iframe class="html-iframe" sandbox="allow-scripts allow-same-origin" id="htmlFrame"></iframe></div>`;
         document.getElementById('htmlFrame').srcdoc = previewHtml;
       } else if (repoState.htmlMode === 'code') {
         stageEl.innerHTML = `<pre class="code-viewer">${escapeHtml(htmlCode)}</pre>`;
       } else {
         stageEl.innerHTML = `
           <div class="html-viewer-grid split">
-            <iframe class="html-iframe" sandbox="allow-scripts" id="htmlFrame" style="border-right:1px solid #cbd5e1;"></iframe>
+            <iframe class="html-iframe" sandbox="allow-scripts allow-same-origin" id="htmlFrame" style="border-right:1px solid #cbd5e1;"></iframe>
             <pre class="code-viewer" style="overflow:auto;">${escapeHtml(htmlCode)}</pre>
           </div>`;
         document.getElementById('htmlFrame').srcdoc = previewHtml;
@@ -1990,18 +1758,16 @@
     renderMode();
   }
 
-  /* 3. PDF Viewer (Toolbar & New-Tab Link Removed) */
+  /* 3. PDF Viewer (Download / New-tab toolbar removed) */
   async function renderPdfViewer(node, toolbarEl, stageEl) {
     const bytes = await fetchFileBytes(node);
     const blobUrl = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
-    repoState.activeBlobUrl = blobUrl;
 
     toolbarEl.style.display = 'flex';
     toolbarEl.innerHTML = `
       <div class="viewer-toolbar-group">
-        <span style="font-size:12.5px; font-weight:700; color:#0f172a;">📕 PDF 보안 문서 뷰어</span>
+        <span style="font-size:12.5px; font-weight:700; color:#0f172a;">📕 PDF 문서 뷰어 (읽기 전용)</span>
       </div>
-      <span style="font-size:12px; color:#64748b;">🔒 읽기 전용 · 다운로드 및 새 탭 열기 차단</span>
     `;
 
     stageEl.innerHTML = `<iframe src="${blobUrl}#toolbar=0&navpanes=0" style="width:100%; height:100%; border:none; background:#525659;"></iframe>`;
@@ -2069,7 +1835,7 @@
     toolbarEl.style.display = 'flex';
     toolbarEl.innerHTML = `
       <span style="font-size:12.5px; font-weight:700; color:#0369a1;">📘 한컴 HWPX 표준 문서 뷰어 (섹션 ${sectionKeys.length}개 파싱 완료)</span>
-      <span style="font-size:12px; color:#64748b;">🔒 읽기 전용 보안 렌더링</span>
+      <span style="font-size:12px; color:#64748b;">KS X 6101 XML 렌더링</span>
     `;
 
     stageEl.innerHTML = `
@@ -2139,7 +1905,7 @@
     }
 
     toolbarEl.style.display = 'flex';
-    toolbarEl.innerHTML = `<span style="font-size:12.5px; font-weight:700; color:#1d4ed8;">📄 Microsoft Word (.docx) 보안 문서 뷰어</span>`;
+    toolbarEl.innerHTML = `<span style="font-size:12.5px; font-weight:700; color:#1d4ed8;">📄 Microsoft Word (.docx) 문서 뷰어</span>`;
 
     stageEl.innerHTML = `
       <div class="doc-paper-wrap">
@@ -2189,7 +1955,7 @@
           <span style="font-size:12.5px; font-weight:800; padding:0 8px;">${curr.index} / ${slidesData.length}</span>
           <button type="button" class="btn btn-light" id="pptNext">다음 슬라이드 ▶</button>
         </div>
-        <span style="font-size:12px; color:#64748b;">📙 PowerPoint (.pptx) 보안 프레젠테이션 뷰어</span>
+        <span style="font-size:12px; color:#64748b;">📙 PowerPoint (.pptx) 프레젠테이션 뷰어</span>
       `;
 
       document.getElementById('pptPrev').onclick = () => {
@@ -2335,7 +2101,7 @@
 
       toolbarEl.style.display = 'flex';
       toolbarEl.innerHTML = `
-        <span style="font-size:12.5px; font-weight:700; color:#15803d;">📗 Excel 보안 스프레드시트 뷰어 (${sheets.length}개 시트)</span>
+        <span style="font-size:12.5px; font-weight:700; color:#15803d;">📗 Excel 스프레드시트 뷰어 (${sheets.length}개 시트)</span>
         <span style="font-size:12px; color:#64748b;">행: ${activeSheet.rows.length} · 열: ${maxCols}</span>
       `;
 
@@ -2376,7 +2142,7 @@
     drawSheet();
   }
 
-  /* 8. Markdown & Source Code Viewer (Copy Button Removed) */
+  /* 8. Markdown & Source Code Viewer (Copy button removed) */
   async function renderCodeOrMarkdownViewer(node, category, toolbarEl, stageEl) {
     const text = await fetchFileText(node);
 
@@ -2384,13 +2150,13 @@
       toolbarEl.style.display = 'flex';
       toolbarEl.innerHTML = `
         <div class="viewer-toolbar-group">
-          <span style="font-size:12.5px; font-weight:700; color:#334155;">${category === 'markdown' ? '📝 Markdown 보안 문서 뷰어' : '📃 텍스트 / 소스 코드 보안 뷰어'}</span>
+          <span style="font-size:12.5px; font-weight:700; color:#334155;">${category === 'markdown' ? '📝 Markdown 문서 뷰어' : '📃 텍스트 / 소스 코드 뷰어'}</span>
           ${category === 'markdown' ? `
             <button type="button" class="btn btn-light ${repoState.mdMode === 'rendered' ? 'active' : ''}" id="mdRenderedBtn">문서 보기</button>
             <button type="button" class="btn btn-light ${repoState.mdMode === 'raw' ? 'active' : ''}" id="mdRawBtn">원본 마크다운</button>
           ` : ''}
         </div>
-        <span style="font-size:12px; color:#64748b;">🔒 읽기 전용 · 복사 차단</span>
+        <span style="font-size:12px; color:#64748b;">읽기 전용</span>
       `;
 
       if (category === 'markdown') {
@@ -2416,9 +2182,9 @@
     renderView();
   }
 
-  /* ==========================================================================
-   * 9. Utilities, Event Bindings & Startup
-   * ========================================================================== */
+  /* ============================================================================
+   * 9. Utilities, Resizer & Event Bindings
+   * ============================================================================ */
   function escapeHtml(str) {
     return String(str)
       .replace(/&/g, '&amp;')
@@ -2438,7 +2204,23 @@
     document.getElementById('statusBanner').style.display = 'none';
   }
 
-  document.getElementById('reloadRepoBtn').addEventListener('click', loadReadOnlyRepository);
+  document.getElementById('repoForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const url = document.getElementById('repoUrlInput').value.trim();
+    loadGithubRepository(url);
+  });
+
+  document.getElementById('branchSelect').addEventListener('change', (e) => {
+    const url = document.getElementById('repoUrlInput').value.trim();
+    if (!url.startsWith('local://')) {
+      loadGithubRepository(url, e.target.value);
+    }
+  });
+
+  document.getElementById('resetDefaultBtn').addEventListener('click', resetToDefaultAxss);
+  document.getElementById('openLocalFolderBtn').addEventListener('click', () => {
+    document.getElementById('localFolderInput').click();
+  });
   document.getElementById('expandAllBtn').addEventListener('click', () => expandAllDirs(true));
   document.getElementById('collapseAllBtn').addEventListener('click', () => expandAllDirs(false));
   document.getElementById('treeFilterInput').addEventListener('input', renderTree);
@@ -2468,8 +2250,8 @@
     }
   });
 
-  // Auto-load fixed read-only AXSS repository on startup
-  loadReadOnlyRepository();
+  // Auto-load default repository on startup
+  loadGithubRepository(DEFAULT_REPO_URL);
 })();
 </script>
 </body>
