@@ -518,6 +518,162 @@
     transform: translateY(0);
   }
 
+  /* Real Image Popup Modal (Lightbox) */
+  .img-modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    background: rgba(9, 13, 22, 0.78);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: opacity 0.24s ease, visibility 0.24s ease;
+  }
+
+  .img-modal-backdrop.open {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+  }
+
+  .img-modal-dialog {
+    position: relative;
+    background: #ffffff;
+    border-radius: 16px;
+    max-width: min(92vw, 980px);
+    max-height: 90vh;
+    width: auto;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    box-shadow: 0 25px 60px -12px rgba(0, 0, 0, 0.65);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    transform: scale(0.93) translateY(10px);
+    transition: transform 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  .img-modal-backdrop.open .img-modal-dialog {
+    transform: scale(1) translateY(0);
+  }
+
+  .img-modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 14px 20px;
+    background: #f8fafc;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+
+  .img-modal-title-wrap {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+
+  .img-modal-badge {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11.5px;
+    font-weight: 700;
+    background: var(--brand-blue);
+    color: #ffffff;
+    padding: 3px 9px;
+    border-radius: 6px;
+    flex-shrink: 0;
+  }
+
+  .img-modal-title {
+    font-size: 15px;
+    font-weight: 800;
+    color: var(--text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .img-modal-close {
+    width: 34px;
+    height: 34px;
+    border-radius: 8px;
+    border: 1px solid var(--border-strong);
+    background: #ffffff;
+    color: var(--text-secondary);
+    font-size: 18px;
+    font-weight: 700;
+    line-height: 1;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    transition: all 0.15s ease;
+  }
+
+  .img-modal-close:hover {
+    background: #fee2e2;
+    color: #dc2626;
+    border-color: #fca5a5;
+  }
+
+  .img-modal-body {
+    padding: 18px;
+    background: #ffffff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: auto;
+    min-width: 320px;
+    min-height: 240px;
+  }
+
+  .img-modal-body img {
+    display: block;
+    max-width: 100%;
+    max-height: calc(90vh - 110px);
+    width: auto;
+    height: auto;
+    object-fit: contain;
+    border-radius: 8px;
+    border: 1px solid var(--border-subtle);
+  }
+
+  .img-modal-error {
+    text-align: center;
+    padding: 32px 24px;
+    color: var(--text-secondary);
+    max-width: 480px;
+    line-height: 1.65;
+    font-size: 14px;
+  }
+
+  .img-modal-error strong {
+    display: block;
+    font-size: 16px;
+    color: #dc2626;
+    margin-bottom: 8px;
+  }
+
+  .img-modal-error code {
+    display: inline-block;
+    margin-top: 8px;
+    padding: 4px 10px;
+    background: #f1f5f9;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    color: #0f172a;
+    word-break: break-all;
+  }
+
   .slide-footer {
     padding: 12px 32px;
     background: #f8fafc;
@@ -654,7 +810,7 @@
               </g>
             </svg>
           </div>
-          <div class="shape-caption"><strong>형상 해설:</strong> 녹색 절연 솔더마스크를 반투명하게 투시하면 하부 FR-4 코어 위를 가로지르는 내층 구리 신호 배선과 상단 실장 부품의 연결 구조가 한눈에 파악됩니다. <a href="#" class="real-img-btn" data-slide="1" target="_blank" rel="noopener noreferrer" title="실물 이미지 새 창에서 열기">🖼️ 실이미지</a></div>
+          <div class="shape-caption"><strong>형상 해설:</strong> 녹색 절연 솔더마스크를 반투명하게 투시하면 하부 FR-4 코어 위를 가로지르는 내층 구리 신호 배선과 상단 실장 부품의 연결 구조가 한눈에 파악됩니다. <a href="#" class="real-img-btn" data-slide="1" title="실물 이미지 팝업으로 보기">🖼️ 실이미지</a></div>
         </div>
       </div>
     </div>
@@ -758,7 +914,7 @@
               </g>
             </svg>
           </div>
-          <div class="shape-caption"><strong>형상 해설:</strong> 상단 실리콘 칩과 빌드업 절연층을 반투명하게 처리하여 좁은 상부 범프에서 하부 넓은 BGA 솔더볼로 배선이 점차 넓어지는 구조를 직관적으로 보여줍니다. <a href="#" class="real-img-btn" data-slide="2" target="_blank" rel="noopener noreferrer" title="실물 이미지 새 창에서 열기">🖼️ 실이미지</a></div>
+          <div class="shape-caption"><strong>형상 해설:</strong> 상단 실리콘 칩과 빌드업 절연층을 반투명하게 처리하여 좁은 상부 범프에서 하부 넓은 BGA 솔더볼로 배선이 점차 넓어지는 구조를 직관적으로 보여줍니다. <a href="#" class="real-img-btn" data-slide="2" title="실물 이미지 팝업으로 보기">🖼️ 실이미지</a></div>
         </div>
       </div>
     </div>
@@ -871,7 +1027,7 @@
               </g>
             </svg>
           </div>
-          <div class="shape-caption"><strong>형상 해설:</strong> 외곽 절연층을 반투명 유리처럼 처리하여 내부에 매립된 Blind Via(상층-중간층), Buried Via(내층 간), Through Via(전체 관통)의 구리 기둥이 선명히 드러납니다. <a href="#" class="real-img-btn" data-slide="3" target="_blank" rel="noopener noreferrer" title="실물 이미지 새 창에서 열기">🖼️ 실이미지</a></div>
+          <div class="shape-caption"><strong>형상 해설:</strong> 외곽 절연층을 반투명 유리처럼 처리하여 내부에 매립된 Blind Via(상층-중간층), Buried Via(내층 간), Through Via(전체 관통)의 구리 기둥이 선명히 드러납니다. <a href="#" class="real-img-btn" data-slide="3" title="실물 이미지 팝업으로 보기">🖼️ 실이미지</a></div>
         </div>
       </div>
     </div>
@@ -973,7 +1129,7 @@
               </g>
             </svg>
           </div>
-          <div class="shape-caption"><strong>형상 해설:</strong> 상부 보호 절연막을 반투명하게 처리하여 코팅 아래로 이어지는 초미세 구리 선폭(Line)과 배선 간 간격(Space)의 정밀한 평행 배열을 보여줍니다. <a href="#" class="real-img-btn" data-slide="4" target="_blank" rel="noopener noreferrer" title="실물 이미지 새 창에서 열기">🖼️ 실이미지</a></div>
+          <div class="shape-caption"><strong>형상 해설:</strong> 상부 보호 절연막을 반투명하게 처리하여 코팅 아래로 이어지는 초미세 구리 선폭(Line)과 배선 간 간격(Space)의 정밀한 평행 배열을 보여줍니다. <a href="#" class="real-img-btn" data-slide="4" title="실물 이미지 팝업으로 보기">🖼️ 실이미지</a></div>
         </div>
       </div>
     </div>
@@ -1089,7 +1245,7 @@
               </g>
             </svg>
           </div>
-          <div class="shape-caption"><strong>형상 해설:</strong> 외곽 패키지 보호 몰딩(EMC)을 반투명하게 표현하여 단일 기판 위에 프로세서, 메모리, RF 및 수동소자가 함께 통합된 모듈 구조를 보여줍니다. <a href="#" class="real-img-btn" data-slide="5" target="_blank" rel="noopener noreferrer" title="실물 이미지 새 창에서 열기">🖼️ 실이미지</a></div>
+          <div class="shape-caption"><strong>형상 해설:</strong> 외곽 패키지 보호 몰딩(EMC)을 반투명하게 표현하여 단일 기판 위에 프로세서, 메모리, RF 및 수동소자가 함께 통합된 모듈 구조를 보여줍니다. <a href="#" class="real-img-btn" data-slide="5" title="실물 이미지 팝업으로 보기">🖼️ 실이미지</a></div>
         </div>
       </div>
     </div>
@@ -1190,7 +1346,7 @@
               </g>
             </svg>
           </div>
-          <div class="shape-caption"><strong>형상 해설:</strong> 상단 반도체 칩과 빌드업 절연층을 반투명하게 처리하여 칩 바로 아래 기판 내부에 내장된 MLCC와 최단 거리 수직 비아 연결 구조를 보여줍니다. <a href="#" class="real-img-btn" data-slide="6" target="_blank" rel="noopener noreferrer" title="실물 이미지 새 창에서 열기">🖼️ 실이미지</a></div>
+          <div class="shape-caption"><strong>형상 해설:</strong> 상단 반도체 칩과 빌드업 절연층을 반투명하게 처리하여 칩 바로 아래 기판 내부에 내장된 MLCC와 최단 거리 수직 비아 연결 구조를 보여줍니다. <a href="#" class="real-img-btn" data-slide="6" title="실물 이미지 팝업으로 보기">🖼️ 실이미지</a></div>
         </div>
       </div>
     </div>
@@ -1286,7 +1442,7 @@
               </g>
             </svg>
           </div>
-          <div class="shape-caption"><strong>형상 해설:</strong> 상부 적층 소자와 절연층을 반투명 처리하여 기판 내부 캐비티에 직접 매립된 능동 반도체 칩(Active Die)과 수직 비아 연결 구조를 명확히 보여줍니다. <a href="#" class="real-img-btn" data-slide="7" target="_blank" rel="noopener noreferrer" title="실물 이미지 새 창에서 열기">🖼️ 실이미지</a></div>
+          <div class="shape-caption"><strong>형상 해설:</strong> 상부 적층 소자와 절연층을 반투명 처리하여 기판 내부 캐비티에 직접 매립된 능동 반도체 칩(Active Die)과 수직 비아 연결 구조를 명확히 보여줍니다. <a href="#" class="real-img-btn" data-slide="7" title="실물 이미지 팝업으로 보기">🖼️ 실이미지</a></div>
         </div>
       </div>
     </div>
@@ -1379,7 +1535,7 @@
               </g>
             </svg>
           </div>
-          <div class="shape-caption"><strong>형상 해설:</strong> 상단 플립칩 다이를 반투명하게 처리하여 칩 크기와 기판 외곽 크기가 거의 일치하는 초소형·초박형 구조와 하부 범프 배열을 보여줍니다. <a href="#" class="real-img-btn" data-slide="8" target="_blank" rel="noopener noreferrer" title="실물 이미지 새 창에서 열기">🖼️ 실이미지</a></div>
+          <div class="shape-caption"><strong>형상 해설:</strong> 상단 플립칩 다이를 반투명하게 처리하여 칩 크기와 기판 외곽 크기가 거의 일치하는 초소형·초박형 구조와 하부 범프 배열을 보여줍니다. <a href="#" class="real-img-btn" data-slide="8" title="실물 이미지 팝업으로 보기">🖼️ 실이미지</a></div>
         </div>
       </div>
     </div>
@@ -1472,7 +1628,7 @@
               </g>
             </svg>
           </div>
-          <div class="shape-caption"><strong>형상 해설:</strong> 넓은 기판 면적과 20층 이상의 고다층 적층 구조를 반투명하게 표현하여 상부 고성능 칩에서 하부 격자형 솔더볼로 이어지는 방대한 배선망을 보여줍니다. <a href="#" class="real-img-btn" data-slide="9" target="_blank" rel="noopener noreferrer" title="실물 이미지 새 창에서 열기">🖼️ 실이미지</a></div>
+          <div class="shape-caption"><strong>형상 해설:</strong> 넓은 기판 면적과 20층 이상의 고다층 적층 구조를 반투명하게 표현하여 상부 고성능 칩에서 하부 격자형 솔더볼로 이어지는 방대한 배선망을 보여줍니다. <a href="#" class="real-img-btn" data-slide="9" title="실물 이미지 팝업으로 보기">🖼️ 실이미지</a></div>
         </div>
       </div>
     </div>
@@ -1563,7 +1719,7 @@
               </g>
             </svg>
           </div>
-          <div class="shape-caption"><strong>형상 해설:</strong> 반투명 단면 비교를 통해 열팽창으로 양끝이 휘어 접합 단선이 발생하는 Warpage 상태와, 수평 평탄도(Coplanarity) 제어로 전 단자가 균일 밀착된 상태를 대조합니다. <a href="#" class="real-img-btn" data-slide="10" target="_blank" rel="noopener noreferrer" title="실물 이미지 새 창에서 열기">🖼️ 실이미지</a></div>
+          <div class="shape-caption"><strong>형상 해설:</strong> 반투명 단면 비교를 통해 열팽창으로 양끝이 휘어 접합 단선이 발생하는 Warpage 상태와, 수평 평탄도(Coplanarity) 제어로 전 단자가 균일 밀착된 상태를 대조합니다. <a href="#" class="real-img-btn" data-slide="10" title="실물 이미지 팝업으로 보기">🖼️ 실이미지</a></div>
         </div>
       </div>
     </div>
@@ -1663,7 +1819,7 @@
               </g>
             </svg>
           </div>
-          <div class="shape-caption"><strong>형상 해설:</strong> 투명한 유리 코어(Glass Core)의 입체 단면 내부를 가로지르는 수직 구리 전극과 매끄러운 유리 표면 위의 초미세 재배선 회로를 투시 형태로 보여줍니다. <a href="#" class="real-img-btn" data-slide="11" target="_blank" rel="noopener noreferrer" title="실물 이미지 새 창에서 열기">🖼️ 실이미지</a></div>
+          <div class="shape-caption"><strong>형상 해설:</strong> 투명한 유리 코어(Glass Core)의 입체 단면 내부를 가로지르는 수직 구리 전극과 매끄러운 유리 표면 위의 초미세 재배선 회로를 투시 형태로 보여줍니다. <a href="#" class="real-img-btn" data-slide="11" title="실물 이미지 팝업으로 보기">🖼️ 실이미지</a></div>
         </div>
       </div>
     </div>
@@ -1771,7 +1927,7 @@
               </g>
             </svg>
           </div>
-          <div class="shape-caption"><strong>형상 해설:</strong> 반투명 유리 블록 내부를 투시하여 기존 기계식 드릴 PTH(대구경·중공)와 레이저·식각 TGV Full Fill(고밀도 미세 피치·구리 완전 충전)의 구조 차이를 명확히 비교합니다. <a href="#" class="real-img-btn" data-slide="12" target="_blank" rel="noopener noreferrer" title="실물 이미지 새 창에서 열기">🖼️ 실이미지</a></div>
+          <div class="shape-caption"><strong>형상 해설:</strong> 반투명 유리 블록 내부를 투시하여 기존 기계식 드릴 PTH(대구경·중공)와 레이저·식각 TGV Full Fill(고밀도 미세 피치·구리 완전 충전)의 구조 차이를 명확히 비교합니다. <a href="#" class="real-img-btn" data-slide="12" title="실물 이미지 팝업으로 보기">🖼️ 실이미지</a></div>
         </div>
       </div>
     </div>
@@ -1782,6 +1938,20 @@
   </section>
 </div>
 
+<!-- Real Image Popup Modal -->
+<div class="img-modal-backdrop" id="imgModalBackdrop" role="dialog" aria-modal="true" aria-labelledby="imgModalTitle" aria-hidden="true">
+  <div class="img-modal-dialog" id="imgModalDialog">
+    <div class="img-modal-header">
+      <div class="img-modal-title-wrap">
+        <span class="img-modal-badge" id="imgModalBadge">TERM 01</span>
+        <span class="img-modal-title" id="imgModalTitle">실물 이미지 보기</span>
+      </div>
+      <button type="button" class="img-modal-close" id="imgModalCloseBtn" aria-label="팝업 닫기" title="닫기 (ESC)">✕</button>
+    </div>
+    <div class="img-modal-body" id="imgModalBody"></div>
+  </div>
+</div>
+
 <script>
   // =========================================================================
   // [사용자 수정 영역] 각 슬라이드(1~12번)의 '실이미지' 버튼에 연결할 파일 URL을 입력하세요.
@@ -1790,19 +1960,85 @@
   // - 로컬 파일 URL 예시: "file:///C:/images/01_pcb.jpg"
   // =========================================================================
   const REAL_IMAGE_URLS = {
-    1:  "https://github.com/ybcho/axss/semi_study/Gemini_Generated_Image_uowackuowackuowa.png",               // 01. 인쇄 회로 기판 (PCB)
-    2:  "https://github.com/ybcho/axss/semi_study/Gemini_Generated_Image_uowackuowackuowa_1.png", // 02. 반도체 패키지 기판 (Package Substrate)
-    3:  "https://github.com/ybcho/axss/semi_study/Gemini_Generated_Image_uowackuowackuowa_2.png",               // 03. 층간 연결 비아 (Via)
-    4:  "https://github.com/ybcho/axss/semi_study/Gemini_Generated_Image_uowackuowackuowa_3.png",      // 04. 미세 회로 구현 (Fine Pattern L/S)
-    5:  "https://github.com/ybcho/axss/semi_study/Gemini_Generated_Image_m1vb4m1vb4m1vb4m.png",               // 05. 시스템 인 패키지 (SiP)
-    6:  "https://github.com/ybcho/axss/semi_study/Gemini_Generated_Image_m1vb4m1vb4m1vb4m_1.png",               // 06. 수동소자 내장 기판 (EPS)
-    7:  "https://github.com/ybcho/axss/semi_study/Gemini_Generated_Image_m1vb4m1vb4m1vb4m_2.png",               // 07. 능동소자 내장 기판 (EAD)
-    8:  "https://github.com/ybcho/axss/semi_study/Gemini_Generated_Image_m1vb4m1vb4m1vb4m_3.png",             // 08. 플립칩 칩 스케일 패키지 (FCCSP)
-    9:  "https://github.com/ybcho/axss/semi_study/Gemini_Generated_Image_m1vb4m1vb4m1vb4m_4.png",             // 09. 플립칩 볼 그리드 어레이 (FCBGA)
-    10: "https://github.com/ybcho/axss/semi_study/Gemini_Generated_Image_m1vb4m1vb4m1vb4m_5.png",           // 10. 휨 현상 및 평탄도 제어 (Warpage & Coplanarity)
-    11: "https://github.com/ybcho/axss/semi_study/Gemini_Generated_Image_m1vb4m1vb4m1vb4m_6.png",   // 11. 글라스 기판 (Glass Substrate)
-    12: "https://github.com/ybcho/axss/semi_study/Gemini_Generated_Image_m1vb4m1vb4m1vb4m_7.png"      // 12. 유리 관통 전극 및 완전 충전 (TGV / PTH / Full Fill)
+    1:  "https://ybcho.github.io/axss/semi_study/Gemini_Generated_Image_uowackuowackuowa.png",               // 01. 인쇄 회로 기판 (PCB)
+    2:  "https://ybcho.github.io/axss/semi_study/Gemini_Generated_Image_uowackuowackuowa_1.png", // 02. 반도체 패키지 기판 (Package Substrate)
+    3:  "https://ybcho.github.io/axss/semi_study/Gemini_Generated_Image_uowackuowackuowa_2.png",               // 03. 층간 연결 비아 (Via)
+    4:  "https://ybcho.github.io/axss/semi_study/Gemini_Generated_Image_uowackuowackuowa_3.png",      // 04. 미세 회로 구현 (Fine Pattern L/S)
+    5:  "https://ybcho.github.io/axss/semi_study/Gemini_Generated_Image_m1vb4m1vb4m1vb4m.png",               // 05. 시스템 인 패키지 (SiP)
+    6:  "https://ybcho.github.io/axss/semi_study/Gemini_Generated_Image_m1vb4m1vb4m1vb4m_1.png",               // 06. 수동소자 내장 기판 (EPS)
+    7:  "https://ybcho.github.io/axss/semi_study/Gemini_Generated_Image_m1vb4m1vb4m1vb4m_2.png",               // 07. 능동소자 내장 기판 (EAD)
+    8:  "https://ybcho.github.io/axss/semi_study/Gemini_Generated_Image_m1vb4m1vb4m1vb4m_3.png",             // 08. 플립칩 칩 스케일 패키지 (FCCSP)
+    9:  "https://ybcho.github.io/axss/semi_study/Gemini_Generated_Image_m1vb4m1vb4m1vb4m_4.png",             // 09. 플립칩 볼 그리드 어레이 (FCBGA)
+    10: "https://ybcho.github.io/axss/semi_study/Gemini_Generated_Image_m1vb4m1vb4m1vb4m_5.png",           // 10. 휨 현상 및 평탄도 제어 (Warpage & Coplanarity)
+    11: "https://ybcho.github.io/axss/semi_study/Gemini_Generated_Image_m1vb4m1vb4m1vb4m_6.png",   // 11. 글라스 기판 (Glass Substrate)
+    12: "https://ybcho.github.io/axss/semi_study/Gemini_Generated_Image_m1vb4m1vb4m1vb4m_7.png"      // 12. 유리 관통 전극 및 완전 충전 (TGV / PTH / Full Fill)
   };
+
+
+  const imgModalBackdrop = document.getElementById('imgModalBackdrop');
+  const imgModalDialog = document.getElementById('imgModalDialog');
+  const imgModalBadge = document.getElementById('imgModalBadge');
+  const imgModalTitle = document.getElementById('imgModalTitle');
+  const imgModalBody = document.getElementById('imgModalBody');
+  const imgModalCloseBtn = document.getElementById('imgModalCloseBtn');
+
+  function openImageModal(slideNum, titleText, imageUrl) {
+    imgModalBadge.textContent = `TERM ${String(slideNum).padStart(2, '0')}`;
+    imgModalTitle.textContent = `${titleText} — 실물 이미지`;
+    imgModalBody.innerHTML = '';
+
+    const isPlaceholder = !imageUrl || imageUrl === '#' || imageUrl.startsWith('https://example.com/');
+
+    if (isPlaceholder) {
+      imgModalBody.innerHTML = `
+        <div class="img-modal-error">
+          <strong>⚠️ 아직 실제 이미지 URL이 입력되지 않았습니다.</strong>
+          HTML 파일을 메모장이나 코드 편집기로 연 뒤, 하단 <code>&lt;script&gt;</code> 내
+          <code>REAL_IMAGE_URLS</code>의 <b>${slideNum}번 항목</b>에 파일 경로 또는 웹 URL을 입력해 주세요.
+        </div>
+      `;
+    } else {
+      const img = document.createElement('img');
+      img.src = imageUrl;
+      img.alt = `${titleText} 실물 이미지`;
+      img.onerror = () => {
+        imgModalBody.innerHTML = `
+          <div class="img-modal-error">
+            <strong>⚠️ 이미지를 불러올 수 없습니다.</strong>
+            입력된 파일 경로 또는 URL이 올바른지 확인해 주세요.
+            <code>${imageUrl}</code>
+          </div>
+        `;
+      };
+      imgModalBody.appendChild(img);
+    }
+
+    imgModalBackdrop.classList.add('open');
+    imgModalBackdrop.setAttribute('aria-hidden', 'false');
+    document.body.style.overflow = 'hidden';
+  }
+
+  function closeImageModal() {
+    if (!imgModalBackdrop.classList.contains('open')) return;
+    imgModalBackdrop.classList.remove('open');
+    imgModalBackdrop.setAttribute('aria-hidden', 'true');
+    document.body.style.overflow = '';
+  }
+
+  // X 버튼 클릭 시 팝업 닫기
+  imgModalCloseBtn.addEventListener('click', closeImageModal);
+
+  // 팝업 바깥 영역(어두운 배경) 클릭 시 팝업 닫기
+  imgModalBackdrop.addEventListener('click', (e) => {
+    if (e.target === imgModalBackdrop) {
+      closeImageModal();
+    }
+  });
+
+  // 팝업 내부 클릭 시 배경으로 이벤트 전파 방지
+  imgModalDialog.addEventListener('click', (e) => {
+    e.stopPropagation();
+  });
 
   document.querySelectorAll('.real-img-btn').forEach((btn) => {
     const slideNum = Number(btn.getAttribute('data-slide'));
@@ -1814,15 +2050,11 @@
     btn.setAttribute('href', finalUrl || '#');
 
     btn.addEventListener('click', (e) => {
+      e.preventDefault();
+      const slideEl = btn.closest('.slide');
+      const titleText = slideEl ? (slideEl.getAttribute('data-tab-title') || `슬라이드 ${slideNum}`) : `슬라이드 ${slideNum}`;
       const currentHref = (btn.getAttribute('href') || '').trim();
-      if (!currentHref || currentHref === '#' || currentHref.startsWith('https://example.com/')) {
-        e.preventDefault();
-        alert(
-          `[${slideNum}번 슬라이드] 아직 실제 파일 URL이 설정되지 않았습니다.\n\n` +
-          `HTML 파일을 메모장이나 코드 편집기로 연 뒤, 하단 <script> 내 REAL_IMAGE_URLS의 ` +
-          `${slideNum}번 항목에 파일 URL을 입력해 주세요.`
-        );
-      }
+      openImageModal(slideNum, titleText, currentHref);
     });
   });
 
@@ -1953,6 +2185,10 @@
   }
 
   document.addEventListener('keydown', (e) => {
+    if (imgModalBackdrop.classList.contains('open')) {
+      if (e.key === 'Escape') closeImageModal();
+      return;
+    }
     if (e.key === 'ArrowLeft') changeSlide(-1);
     if (e.key === 'ArrowRight') changeSlide(1);
   });
