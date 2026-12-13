@@ -337,8 +337,9 @@
   .ext-pptx { background: #fef3c7; color: #b45309; }
   .ext-xlsx { background: #dcfce7; color: #15803d; }
   .ext-docx { background: #dbeafe; color: #1d4ed8; }
-  .ext-img  { background: #f3e8ff; color: #7e22ce; }
-  .ext-code { background: #e2e8f0; color: #334155; }
+  .ext-img   { background: #f3e8ff; color: #7e22ce; }
+  .ext-video { background: #ffe4e6; color: #be123c; }
+  .ext-code  { background: #e2e8f0; color: #334155; }
 
   .tree-children {
     display: none;
@@ -571,6 +572,64 @@
     transition: transform 0.15s ease;
     box-shadow: 0 10px 30px rgba(15, 23, 42, 0.12);
     border-radius: 4px;
+  }
+
+  /* MP4 / Video Player */
+  .video-viewer-wrap {
+    width: 100%;
+    height: 100%;
+    min-height: 420px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    background: #0f172a;
+    transition: background 0.2s ease;
+  }
+
+  .video-viewer-wrap.light-bg {
+    background: #f1f5f9;
+  }
+
+  .video-player-shell {
+    width: 100%;
+    max-width: 960px;
+    background: #000000;
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .video-player-shell video {
+    width: 100%;
+    max-height: calc(100vh - 270px);
+    display: block;
+    background: #000000;
+    outline: none;
+  }
+
+  .toolbar-select {
+    height: 28px;
+    padding: 0 8px;
+    border-radius: 6px;
+    border: 1px solid var(--border-color);
+    background: #ffffff;
+    color: var(--text-sub);
+    font-family: 'JetBrains Mono', 'Noto Sans KR', sans-serif;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    outline: none;
+  }
+
+  .toolbar-select:hover {
+    background: #f1f5f9;
+    color: var(--text-main);
   }
 
   /* HTML Split / Preview Viewer */
@@ -902,7 +961,7 @@
     <main class="main-pane">
       <div class="breadcrumb-bar">
         <div class="breadcrumbs" id="breadcrumbs"></div>
-        <div style="font-size:11.5px; color:#64748b;">지원 포맷: 이미지 · HTML · PDF · HWPX · PPTX · XLSX · DOCX · 코드</div>
+        <div style="font-size:11.5px; color:#64748b;">지원 포맷: 이미지 · MP4 · HTML · PDF · HWPX · PPTX · XLSX · DOCX · 코드</div>
       </div>
 
       <section class="detail-panel" id="detailPanel">
@@ -993,9 +1052,13 @@ let repoState = {
   rootNode: null,
   selectedNode: null,
   expandedPaths: new Set(['']),
+  activeBlobUrl: null,
   imageZoom: 1,
   imageRotate: 0,
   imageChecker: false,
+  videoSpeed: 1,
+  videoLoop: false,
+  videoLightBg: false,
   htmlMode: 'preview', // 'preview' | 'code' | 'split'
   mdMode: 'rendered',  // 'rendered' | 'raw'
   pptxSlideIdx: 0,
@@ -1278,6 +1341,7 @@ document.getElementById('localFolderInput').addEventListener('change', (e) => {
  * ============================================================================ */
 function getFileCategory(filename) {
   const ext = (filename.split('.').pop() || '').toLowerCase();
+  if (['mp4', 'webm', 'mov', 'm4v', 'ogv'].includes(ext)) return 'video';
   if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp', 'ico'].includes(ext)) return 'image';
   if (['html', 'htm'].includes(ext)) return 'html';
   if (ext === 'pdf') return 'pdf';
@@ -1294,8 +1358,9 @@ function getExtBadgeInfo(node) {
   const ext = (node.name.split('.').pop() || 'FILE').toUpperCase();
   const cat = getFileCategory(node.name);
   const map = {
-    image:    { cls: 'ext-img',  icon: '🖼️' },
-    html:     { cls: 'ext-html', icon: '🌐' },
+    image:    { cls: 'ext-img',   icon: '🖼️' },
+    video:    { cls: 'ext-video', icon: '🎬' },
+    html:     { cls: 'ext-html',  icon: '🌐' },
     pdf:      { cls: 'ext-pdf',  icon: '📕' },
     hwpx:     { cls: 'ext-hwpx', icon: '📘' },
     pptx:     { cls: 'ext-pptx', icon: '📙' },
@@ -1512,6 +1577,10 @@ function renderBreadcrumbs(node) {
 }
 
 async function selectNode(node) {
+  if (repoState.activeBlobUrl) {
+    URL.revokeObjectURL(repoState.activeBlobUrl);
+    repoState.activeBlobUrl = null;
+  }
   repoState.selectedNode = node;
   repoState.imageZoom = 1;
   repoState.imageRotate = 0;
@@ -1607,6 +1676,8 @@ async function selectNode(node) {
   try {
     if (category === 'image') {
       await renderImageViewer(node, toolbarEl, stageEl);
+    } else if (category === 'video') {
+      await renderVideoViewer(node, toolbarEl, stageEl);
     } else if (category === 'html') {
       await renderHtmlViewer(node, toolbarEl, stageEl);
     } else if (category === 'pdf') {
@@ -1714,6 +1785,173 @@ async function renderImageViewer(node, toolbarEl, stageEl) {
     repoState.imageChecker = !repoState.imageChecker;
     wrap.classList.toggle('checkerboard', repoState.imageChecker);
     e.target.classList.toggle('active', repoState.imageChecker);
+  };
+}
+
+/* 1-B. MP4 / Video Player */
+function formatDuration(sec) {
+  if (!Number.isFinite(sec) || sec < 0) return '00:00';
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const s = Math.floor(sec % 60);
+  if (h > 0) {
+    return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  }
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+async function renderVideoViewer(node, toolbarEl, stageEl) {
+  const ext = (node.name.split('.').pop() || 'mp4').toLowerCase();
+  const mimeMap = {
+    mp4: 'video/mp4',
+    m4v: 'video/mp4',
+    webm: 'video/webm',
+    ogv: 'video/ogg',
+    mov: 'video/quicktime'
+  };
+  const mime = mimeMap[ext] || 'video/mp4';
+
+  let videoSrc = '';
+  if (node.fileObj) {
+    videoSrc = URL.createObjectURL(node.fileObj);
+    repoState.activeBlobUrl = videoSrc;
+  } else if (node.downloadUrl) {
+    videoSrc = node.downloadUrl;
+  } else {
+    const bytes = await fetchFileBytes(node);
+    videoSrc = URL.createObjectURL(new Blob([bytes], { type: mime }));
+    repoState.activeBlobUrl = videoSrc;
+  }
+
+  toolbarEl.style.display = 'flex';
+  toolbarEl.innerHTML = `
+    <div class="viewer-toolbar-group">
+      <button type="button" class="btn btn-light" id="vidPlayPauseBtn">▶ 재생</button>
+      <select id="vidSpeedSelect" class="toolbar-select" title="재생 속도 선택">
+        <option value="0.5">0.5x</option>
+        <option value="0.75">0.75x</option>
+        <option value="1" selected>1.0x (보통)</option>
+        <option value="1.25">1.25x</option>
+        <option value="1.5">1.5x</option>
+        <option value="2">2.0x</option>
+      </select>
+      <button type="button" class="btn btn-light ${repoState.videoLoop ? 'active' : ''}" id="vidLoopBtn">🔁 반복 재생</button>
+      <button type="button" class="btn btn-light" id="vidPipBtn">📺 PIP 모드</button>
+      <button type="button" class="btn btn-light" id="vidFullscreenBtn">⛶ 전체 화면</button>
+      <button type="button" class="btn btn-light ${repoState.videoLightBg ? 'active' : ''}" id="vidBgToggleBtn">${repoState.videoLightBg ? '🌙 극장 모드' : '☀️ 밝은 배경'}</button>
+    </div>
+    <span id="vidMetaInfo" style="font-size:12px; font-weight:700; color:#475569;">🎬 MP4 비디오 로딩 중...</span>
+  `;
+
+  stageEl.innerHTML = `
+    <div class="video-viewer-wrap ${repoState.videoLightBg ? 'light-bg' : ''}" id="vidWrap">
+      <div class="video-player-shell">
+        <video id="repoVideoPlayer" controls preload="metadata" playsinline ${repoState.videoLoop ? 'loop' : ''}></video>
+      </div>
+    </div>
+  `;
+
+  const videoEl = document.getElementById('repoVideoPlayer');
+  const wrapEl = document.getElementById('vidWrap');
+  const playPauseBtn = document.getElementById('vidPlayPauseBtn');
+  const speedSelect = document.getElementById('vidSpeedSelect');
+  const loopBtn = document.getElementById('vidLoopBtn');
+  const pipBtn = document.getElementById('vidPipBtn');
+  const fullscreenBtn = document.getElementById('vidFullscreenBtn');
+  const bgToggleBtn = document.getElementById('vidBgToggleBtn');
+  const metaInfoEl = document.getElementById('vidMetaInfo');
+
+  let fallbackTried = false;
+  videoEl.src = videoSrc;
+  videoEl.playbackRate = repoState.videoSpeed;
+  speedSelect.value = String(repoState.videoSpeed);
+
+  videoEl.addEventListener('loadedmetadata', () => {
+    const w = videoEl.videoWidth || 0;
+    const h = videoEl.videoHeight || 0;
+    const dur = formatDuration(videoEl.duration);
+    metaInfoEl.textContent = `해상도: ${w} × ${h} px · 재생 시간: ${dur}`;
+  });
+
+  videoEl.addEventListener('play', () => {
+    playPauseBtn.textContent = '⏸ 일시정지';
+    playPauseBtn.classList.add('active');
+  });
+
+  videoEl.addEventListener('pause', () => {
+    playPauseBtn.textContent = '▶ 재생';
+    playPauseBtn.classList.remove('active');
+  });
+
+  videoEl.addEventListener('error', async () => {
+    if (!fallbackTried && node.downloadUrl) {
+      fallbackTried = true;
+      metaInfoEl.textContent = '인증 스트림으로 다시 불러오는 중...';
+      try {
+        const bytes = await fetchFileBytes(node);
+        const blobUrl = URL.createObjectURL(new Blob([bytes], { type: mime }));
+        repoState.activeBlobUrl = blobUrl;
+        videoEl.src = blobUrl;
+        return;
+      } catch (e) {
+        // Fall through to error message
+      }
+    }
+    metaInfoEl.textContent = '⚠️ 비디오 로드 실패';
+    stageEl.innerHTML = `
+      <div style="padding:32px; text-align:center; color:#b91c1c;">
+        <p style="font-weight:800; font-size:15px; margin-bottom:8px;">⚠️ MP4 비디오를 재생할 수 없습니다.</p>
+        <p style="font-size:13px; color:#475569; margin-bottom:14px;">비공개 저장소이거나 브라우저에서 지원하지 않는 코덱일 수 있습니다. 상단 '다운로드' 또는 'Pages 열기'를 이용해 주세요.</p>
+      </div>
+    `;
+  });
+
+  playPauseBtn.onclick = () => {
+    if (videoEl.paused) {
+      videoEl.play();
+    } else {
+      videoEl.pause();
+    }
+  };
+
+  speedSelect.onchange = () => {
+    repoState.videoSpeed = parseFloat(speedSelect.value) || 1;
+    videoEl.playbackRate = repoState.videoSpeed;
+  };
+
+  loopBtn.onclick = () => {
+    repoState.videoLoop = !repoState.videoLoop;
+    videoEl.loop = repoState.videoLoop;
+    loopBtn.classList.toggle('active', repoState.videoLoop);
+  };
+
+  pipBtn.onclick = async () => {
+    try {
+      if (document.pictureInPictureElement) {
+        await document.exitPictureInPicture();
+      } else if (document.pictureInPictureEnabled && videoEl.requestPictureInPicture) {
+        await videoEl.requestPictureInPicture();
+      } else {
+        alert('현재 브라우저에서 PIP(화면 속 화면) 모드를 지원하지 않습니다.');
+      }
+    } catch (err) {
+      console.warn('PIP 전환 실패:', err);
+    }
+  };
+
+  fullscreenBtn.onclick = () => {
+    if (videoEl.requestFullscreen) {
+      videoEl.requestFullscreen();
+    } else if (videoEl.webkitEnterFullscreen) {
+      videoEl.webkitEnterFullscreen();
+    }
+  };
+
+  bgToggleBtn.onclick = () => {
+    repoState.videoLightBg = !repoState.videoLightBg;
+    wrapEl.classList.toggle('light-bg', repoState.videoLightBg);
+    bgToggleBtn.classList.toggle('active', repoState.videoLightBg);
+    bgToggleBtn.textContent = repoState.videoLightBg ? '🌙 극장 모드' : '☀️ 밝은 배경';
   };
 }
 
