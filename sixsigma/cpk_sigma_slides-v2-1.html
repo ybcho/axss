@@ -1,0 +1,974 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>공정능력지수(Cp·Cpk) 분석 및 시그마 환산 슬라이드</title>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --surface: #ffffff;
+      --primary: #1e40af;
+      --primary-light: #eff6ff;
+      --accent: #0284c7;
+      --danger: #dc2626;
+      --success: #16a34a;
+      --warning: #d97706;
+      --text: #1e293b;
+      --muted: #64748b;
+      --border: #e2e8f0;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      display: flex;
+      flex-direction: column;
+      min-height: 100vh;
+    }
+
+    header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 16px 24px 0;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04);
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+
+    .header-top {
+      max-width: 1120px;
+      margin: 0 auto 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .header-title {
+      font-size: 1.25rem;
+      font-weight: 700;
+      color: var(--primary);
+    }
+
+    .slide-indicator {
+      font-size: 0.875rem;
+      color: var(--muted);
+      background: var(--bg);
+      padding: 4px 12px;
+      border-radius: 999px;
+      font-weight: 600;
+    }
+
+    .tab-bar {
+      max-width: 1120px;
+      margin: 0 auto;
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+    }
+
+    .tab-btn {
+      background: transparent;
+      border: none;
+      border-bottom: 3px solid transparent;
+      padding: 10px 18px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      color: var(--muted);
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.2s ease;
+    }
+
+    .tab-btn:hover {
+      color: var(--primary);
+      background: var(--primary-light);
+      border-radius: 8px 8px 0 0;
+    }
+
+    .tab-btn.active {
+      color: var(--primary);
+      border-bottom-color: var(--primary);
+      background: var(--primary-light);
+      border-radius: 8px 8px 0 0;
+    }
+
+    main {
+      flex: 1;
+      max-width: 1120px;
+      width: 100%;
+      margin: 24px auto;
+      padding: 0 20px;
+    }
+
+    .slide {
+      display: none;
+      background: var(--surface);
+      border-radius: 16px;
+      padding: 36px 40px;
+      box-shadow: 0 4px 20px rgba(15, 23, 42, 0.06);
+      border: 1px solid var(--border);
+      animation: fadeIn 0.25s ease;
+    }
+
+    .slide.active {
+      display: block;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .slide-header {
+      border-bottom: 2px solid var(--primary-light);
+      padding-bottom: 14px;
+      margin-bottom: 24px;
+    }
+
+    .slide-tag {
+      display: inline-block;
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--accent);
+      background: #e0f2fe;
+      padding: 3px 10px;
+      border-radius: 6px;
+      margin-bottom: 6px;
+    }
+
+    .slide-title {
+      font-size: 1.65rem;
+      font-weight: 800;
+      color: #0f172a;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 20px;
+      margin-bottom: 24px;
+    }
+
+    .card {
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+    }
+
+    .card h3 {
+      font-size: 1.08rem;
+      color: var(--primary);
+      margin-bottom: 10px;
+    }
+
+    .formula-box {
+      background: #ffffff;
+      border-left: 4px solid var(--primary);
+      padding: 14px 16px;
+      border-radius: 8px;
+      font-family: "Cambria Math", "Times New Roman", serif;
+      font-size: 1.15rem;
+      font-weight: 600;
+      margin: 12px 0;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
+    }
+
+    ul.clean-list {
+      padding-left: 20px;
+    }
+
+    ul.clean-list li {
+      margin-bottom: 8px;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 6px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      margin-right: 6px;
+    }
+    .badge-good { background: #dcfce7; color: var(--success); }
+    .badge-warn { background: #fef3c7; color: var(--warning); }
+    .badge-bad  { background: #fee2e2; color: var(--danger); }
+
+    .highlight-banner {
+      background: linear-gradient(135deg, #eff6ff 0%, #e0f2fe 100%);
+      border: 1px solid #bfdbfe;
+      border-radius: 12px;
+      padding: 20px 24px;
+      margin-bottom: 24px;
+      font-size: 1.05rem;
+    }
+
+    .stat-big {
+      font-size: 1.75rem;
+      font-weight: 800;
+      color: var(--primary);
+      margin: 6px 0;
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      margin-bottom: 20px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.92rem;
+      text-align: center;
+    }
+
+    th {
+      background: #1e3a8a;
+      color: #ffffff;
+      padding: 12px 10px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    td {
+      padding: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    tr:nth-child(even) {
+      background: #f8fafc;
+    }
+
+    tr.row-highlight {
+      background: #dbeafe !important;
+      font-weight: 700;
+      color: #1e3a8a;
+    }
+
+    .chart-guide {
+      background: #f0f9ff;
+      border: 1px solid #bae6fd;
+      color: #0369a1;
+      padding: 12px 16px;
+      border-radius: 10px;
+      font-size: 0.92rem;
+      margin-bottom: 16px;
+    }
+
+    .chart-container {
+      position: relative;
+      width: 100%;
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+
+    canvas {
+      width: 100%;
+      height: 410px;
+      display: block;
+      cursor: crosshair;
+    }
+
+    #chartTooltip {
+      position: fixed;
+      pointer-events: none;
+      background: rgba(15, 23, 42, 0.95);
+      color: #f8fafc;
+      padding: 14px 16px;
+      border-radius: 10px;
+      font-size: 0.88rem;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.25);
+      display: none;
+      z-index: 999;
+      min-width: 260px;
+      border: 1px solid #334155;
+    }
+
+    #chartTooltip .tt-title {
+      font-size: 1rem;
+      font-weight: 800;
+      color: #38bdf8;
+      border-bottom: 1px solid #334155;
+      padding-bottom: 6px;
+      margin-bottom: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    #chartTooltip .tt-badge {
+      font-size: 0.72rem;
+      background: #0284c7;
+      color: #ffffff;
+      padding: 2px 7px;
+      border-radius: 5px;
+      font-weight: 700;
+    }
+
+    #chartTooltip .tt-row {
+      display: flex;
+      justify-content: space-between;
+      margin-bottom: 4px;
+    }
+
+    #chartTooltip .tt-val {
+      font-weight: 700;
+      color: #ffffff;
+      font-variant-numeric: tabular-nums;
+    }
+
+    footer {
+      max-width: 1120px;
+      width: 100%;
+      margin: 0 auto 28px;
+      padding: 0 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .nav-btn {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      padding: 10px 20px;
+      border-radius: 10px;
+      font-weight: 600;
+      color: var(--text);
+      cursor: pointer;
+      box-shadow: 0 2px 5px rgba(0, 0, 0, 0.04);
+      transition: all 0.15s;
+    }
+
+    .nav-btn:hover:not(:disabled) {
+      background: var(--primary);
+      color: #ffffff;
+      border-color: var(--primary);
+    }
+
+    .nav-btn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    .key-hint {
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+
+    @media (max-width: 640px) {
+      .slide { padding: 24px 18px; }
+      .slide-title { font-size: 1.35rem; }
+      canvas { height: 320px; }
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="header-top">
+      <div class="header-title">공정능력지수(Cp·Cpk) &amp; 시그마 분석 리포트</div>
+      <div class="slide-indicator" id="slideIndicator">Slide 1 / 4</div>
+    </div>
+    <nav class="tab-bar" role="tablist">
+      <button class="tab-btn active" data-slide="0">1. 공정능력지수 계산법</button>
+      <button class="tab-btn" data-slide="1">2. Cp·Cpk 1.33 수준 분석</button>
+      <button class="tab-btn" data-slide="2">3. 시그마·불량률 환산표</button>
+      <button class="tab-btn" data-slide="3">4. 표준편차 분포 그래프</button>
+    </nav>
+  </header>
+
+  <main>
+    <!-- SLIDE 1 -->
+    <section class="slide active" id="slide-0">
+      <div class="slide-header">
+        <span class="slide-tag">SLIDE 01 · CONCEPT &amp; FORMULA</span>
+        <h2 class="slide-title">공정능력지수(Cp, Cpk) 개념 및 계산식</h2>
+      </div>
+
+      <p style="margin-bottom: 20px;">
+        <strong>공정능력지수</strong>는 공정이 규격(USL~LSL) 안에서 얼마나 안정적이고 균일하게 제품을 생산하는지 나타내는 핵심 품질 지표입니다.
+      </p>
+
+      <div class="grid-2">
+        <div class="card">
+          <h3>① Cp (잠재 공정능력지수)</h3>
+          <p style="font-size: 0.92rem; color: var(--muted);">공정 평균이 규격 정중앙에 있다고 가정할 때 산포(6σ) 여유만 평가</p>
+          <div class="formula-box">Cp = (USL - LSL) / 6σ</div>
+          <ul class="clean-list" style="font-size: 0.92rem;">
+            <li><strong>USL</strong>: 규격 상한 / <strong>LSL</strong>: 규격 하한</li>
+            <li><strong>σ</strong>: 공정 표준편차 (전체 데이터 s 사용 시 Pp)</li>
+          </ul>
+        </div>
+
+        <div class="card">
+          <h3>② Cpk (실제 공정능력지수)</h3>
+          <p style="font-size: 0.92rem; color: var(--muted);">공정 평균(μ)이 한쪽으로 치우친 정도까지 반영한 실질 지표</p>
+          <div class="formula-box">Cpk = min[ (USL - μ) / 3σ , (μ - LSL) / 3σ ]</div>
+          <ul class="clean-list" style="font-size: 0.92rem;">
+            <li>평균이 정중앙이면 <strong>Cp = Cpk</strong></li>
+            <li>평균이 치우칠수록 <strong>Cpk &lt; Cp</strong> (치우친 쪽 불량 위험 증가)</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="grid-2" style="margin-bottom: 0;">
+        <div class="card">
+          <h3>📌 계산 예시</h3>
+          <ul class="clean-list" style="font-size: 0.94rem;">
+            <li>조건: USL = 10.6, LSL = 9.4, 평균(μ) = 10.1, 표준편차(σ) = 0.15</li>
+            <li><strong>Cp</strong> = (10.6 - 9.4) / (6 × 0.15) = 1.2 / 0.9 ≈ <strong>1.33</strong></li>
+            <li><strong>Cpk</strong> = min[(10.6 - 10.1)/0.45, (10.1 - 9.4)/0.45] = min(1.11, 1.56) ≈ <strong>1.11</strong></li>
+            <li><em>해석: 산포 여유(1.33)는 양호하나 상한 쪽 치우침으로 실제 여유(1.11) 감소</em></li>
+          </ul>
+        </div>
+
+        <div class="card">
+          <h3>🎯 일반 판정 기준</h3>
+          <ul class="clean-list" style="font-size: 0.94rem;">
+            <li><span class="badge badge-good">1.33 이상</span> <strong>양호</strong> (공정 안정, 현 수준 유지)</li>
+            <li><span class="badge badge-warn">1.00 ~ 1.33 미만</span> <strong>보통</strong> (평균 관리 및 산포 개선 필요)</li>
+            <li><span class="badge badge-bad">1.00 미만</span> <strong>부적합</strong> (불량 다발 위험, 즉각 공정 개선)</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 2 -->
+    <section class="slide" id="slide-1">
+      <div class="slide-header">
+        <span class="slide-tag">SLIDE 02 · BENCHMARK 1.33</span>
+        <h2 class="slide-title">공정능력지수 1.33일 때 불량률과 시그마 수준</h2>
+      </div>
+
+      <div class="highlight-banner">
+        정규분포 가정하에 공정능력지수가 <strong>1.33 (≈ 4/3)</strong>이면, 양측 기준 불량률은 <strong>약 0.0066% (66.1 PPM)</strong>이며 단기 시그마 수준은 <strong>약 4시그마 (3.99σ)</strong>입니다.
+      </div>
+
+      <div class="grid-2" style="margin-bottom: 0;">
+        <div class="card">
+          <h3>1. 불량률 및 PPM (정규분포 기준)</h3>
+          <div style="margin-top: 14px; padding-bottom: 14px; border-bottom: 1px solid var(--border);">
+            <div style="font-weight: 700; color: var(--text);">① 양측 규격 기준 (평균 정중앙, Cp = Cpk = 1.33)</div>
+            <div class="stat-big">0.0066% (66.07 PPM)</div>
+            <div style="font-size: 0.9rem; color: var(--muted);">100만 개 생산 시 약 66개 불량 발생</div>
+          </div>
+          <div style="margin-top: 14px;">
+            <div style="font-weight: 700; color: var(--text);">② 단측 규격 기준 (한쪽 치우침 Cpk = 1.33)</div>
+            <div class="stat-big">0.0033% (33.04 PPM)</div>
+            <div style="font-size: 0.9rem; color: var(--muted);">100만 개 생산 시 약 33개 불량 발생</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>2. 시그마 수준 (Z값 환산)</h3>
+          <p style="font-size: 0.92rem; color: var(--muted); margin-bottom: 14px;">기본 공식: <strong>단기 시그마(Z) = 3 × Cpk</strong></p>
+          <div style="margin-bottom: 16px; padding-bottom: 14px; border-bottom: 1px solid var(--border);">
+            <div style="font-weight: 700;">단기 공정능력 (Zst) = 3 × 1.33</div>
+            <div class="stat-big">3.99σ</div>
+            <div style="font-size: 0.9rem; color: var(--muted);">실무에서 흔히 <strong>4시그마 수준</strong>으로 부르는 기준입니다.</div>
+          </div>
+          <div>
+            <div style="font-weight: 700;">6시그마 관행 (+1.5σ 보정) = 3.99 + 1.5</div>
+            <div class="stat-big">5.49σ</div>
+            <div style="font-size: 0.9rem; color: var(--muted);">장기 공정 변동(1.5σ 치우침)을 더해 표기하는 모토로라식 식스시그마 환산 기준입니다.</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 3 -->
+    <section class="slide" id="slide-2">
+      <div class="slide-header">
+        <span class="slide-tag">SLIDE 03 · CONVERSION TABLE</span>
+        <h2 class="slide-title">Cp·Cpk, 시그마, 불량률(%), PPM 종합 환산표</h2>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Cp / Cpk</th>
+              <th>단기 시그마 (Z)</th>
+              <th>6시그마 관행 (+1.5σ)</th>
+              <th>양측 불량률 (%)</th>
+              <th>양측 PPM</th>
+              <th>단측 불량률 (%)</th>
+              <th>단측 PPM</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td>0.50</td><td>1.50σ</td><td>3.00σ</td><td>13.361440%</td><td>133,614.40</td><td>6.680720%</td><td>66,807.20</td></tr>
+            <tr><td>0.67</td><td>2.01σ</td><td>3.51σ</td><td>4.443119%</td><td>44,431.19</td><td>2.221559%</td><td>22,215.59</td></tr>
+            <tr><td>0.83</td><td>2.49σ</td><td>3.99σ</td><td>1.277431%</td><td>12,774.31</td><td>0.638715%</td><td>6,387.15</td></tr>
+            <tr><td>1.00</td><td>3.00σ</td><td>4.50σ</td><td>0.269980%</td><td>2,699.80</td><td>0.134990%</td><td>1,349.90</td></tr>
+            <tr><td>1.17</td><td>3.51σ</td><td>5.01σ</td><td>0.044811%</td><td>448.11</td><td>0.022405%</td><td>224.05</td></tr>
+            <tr class="row-highlight"><td>1.33 (기준)</td><td>3.99σ</td><td>5.49σ</td><td>0.006607%</td><td>66.07</td><td>0.003304%</td><td>33.04</td></tr>
+            <tr><td>1.50</td><td>4.50σ</td><td>6.00σ</td><td>0.000680%</td><td>6.80</td><td>0.000340%</td><td>3.40</td></tr>
+            <tr><td>1.67</td><td>5.01σ</td><td>6.51σ</td><td>0.000054%</td><td>0.54</td><td>0.000027%</td><td>0.27</td></tr>
+            <tr><td>1.83</td><td>5.49σ</td><td>6.99σ</td><td>0.000004%</td><td>0.04</td><td>0.000002%</td><td>0.02</td></tr>
+            <tr><td>2.00</td><td>6.00σ</td><td>7.50σ</td><td>0.000000%</td><td>0.002</td><td>0.000000%</td><td>0.001</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="grid-2" style="margin-bottom: 0;">
+        <div class="card">
+          <h3>양측 vs 단측 &amp; 6시그마(3.4 PPM) 해석</h3>
+          <ul class="clean-list" style="font-size: 0.9rem;">
+            <li><strong>양측 기준</strong>: 평균이 정중앙에 위치해 양쪽 끝에서 동일하게 불량이 발생할 때 적용</li>
+            <li><strong>단측 기준</strong>: 한쪽 규격만 있거나 평균 치우침으로 한쪽 불량이 지배적일 때 적용</li>
+            <li><strong>6시그마(3.4 PPM)</strong>: 장기 변동 1.5σ 반영 시 <strong>Cpk 1.50 (단기 4.50σ, 단측 3.40 PPM)</strong>에 해당</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>엑셀(Excel) 자동 계산 수식</h3>
+          <ul class="clean-list" style="font-size: 0.9rem;">
+            <li><strong>단측 불량률(%)</strong>: <code>=(1-NORM.S.DIST(3*Cpk, TRUE))*100</code></li>
+            <li><strong>양측 불량률(%)</strong>: <code>=2*(1-NORM.S.DIST(3*Cp, TRUE))*100</code></li>
+            <li><strong>PPM 환산</strong>: <code>=불량률(%) * 10000</code></li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 4 -->
+    <section class="slide" id="slide-3">
+      <div class="slide-header">
+        <span class="slide-tag">SLIDE 04 · INTERACTIVE DISTRIBUTION</span>
+        <h2 class="slide-title">표준정규분포 곡선 및 실시간 x(σ) 환산 그래프</h2>
+      </div>
+
+      <div class="chart-guide">
+        💡 그래프 위에서 <strong>마우스를 좌우로 움직이면 모든 X(±σ) 위치</strong>의 실시간 <strong>Cp/Cpk, 단기 시그마, 6시그마(+1.5σ), 양측·단측 불량률(%), PPM</strong>과 불량(꼬리) 면적이 즉시 계산되어 표시됩니다. (기존 임계값 기준선도 함께 고정 표시됩니다.)
+      </div>
+
+      <div class="chart-container">
+        <canvas id="sigmaCanvas"></canvas>
+      </div>
+    </section>
+  </main>
+
+  <div id="chartTooltip">
+    <div class="tt-title">
+      <span id="ttTitle">Cp / Cpk = 1.33</span>
+      <span class="tt-badge" id="ttBadge" style="display:none;">임계값 기준</span>
+    </div>
+    <div class="tt-row"><span>현재 위치 (X):</span><span class="tt-val" id="ttX">+3.99σ</span></div>
+    <div class="tt-row"><span>단기 시그마 (Z = |X|):</span><span class="tt-val" id="ttZ">3.99σ</span></div>
+    <div class="tt-row"><span>6시그마 관행 (+1.5σ):</span><span class="tt-val" id="tt6s">5.49σ</span></div>
+    <div class="tt-row"><span>양측 불량률 (%):</span><span class="tt-val" id="ttTwoPct">0.006607%</span></div>
+    <div class="tt-row"><span>양측 PPM:</span><span class="tt-val" id="ttTwoPpm">66.07 PPM</span></div>
+    <div class="tt-row"><span>단측 불량률 (%):</span><span class="tt-val" id="ttOnePct">0.003304%</span></div>
+    <div class="tt-row"><span>단측 PPM:</span><span class="tt-val" id="ttOnePpm">33.04 PPM</span></div>
+  </div>
+
+  <footer>
+    <button class="nav-btn" id="prevBtn" disabled>← 이전 슬라이드</button>
+    <span class="key-hint">상단 탭 클릭 또는 키보드 좌우 방향키(← / →)로 이동</span>
+    <button class="nav-btn" id="nextBtn">다음 슬라이드 →</button>
+  </footer>
+
+  <script>
+    const slides = document.querySelectorAll('.slide');
+    const tabBtns = document.querySelectorAll('.tab-btn');
+    const prevBtn = document.getElementById('prevBtn');
+    const nextBtn = document.getElementById('nextBtn');
+    const indicator = document.getElementById('slideIndicator');
+    let currentSlide = 0;
+
+    function goToSlide(index) {
+      if (index < 0 || index >= slides.length) return;
+      currentSlide = index;
+
+      slides.forEach((s, i) => s.classList.toggle('active', i === index));
+      tabBtns.forEach((b, i) => b.classList.toggle('active', i === index));
+
+      indicator.textContent = `Slide ${index + 1} / ${slides.length}`;
+      prevBtn.disabled = index === 0;
+      nextBtn.disabled = index === slides.length - 1;
+
+      if (index === 3) {
+        requestAnimationFrame(drawChart);
+      }
+    }
+
+    tabBtns.forEach((btn) => {
+      btn.addEventListener('click', () => goToSlide(Number(btn.dataset.slide)));
+    });
+
+    prevBtn.addEventListener('click', () => goToSlide(currentSlide - 1));
+    nextBtn.addEventListener('click', () => goToSlide(currentSlide + 1));
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowRight') goToSlide(currentSlide + 1);
+      if (e.key === 'ArrowLeft') goToSlide(currentSlide - 1);
+    });
+
+    // 고정 임계값 데이터 (표시 유지용)
+    const thresholdData = [
+      { cp: "0.50", z: 1.50 },
+      { cp: "0.67", z: 2.01 },
+      { cp: "0.83", z: 2.49 },
+      { cp: "1.00", z: 3.00 },
+      { cp: "1.17", z: 3.51 },
+      { cp: "1.33", z: 3.99 },
+      { cp: "1.50", z: 4.50 },
+      { cp: "1.67", z: 5.01 },
+      { cp: "1.83", z: 5.49 },
+      { cp: "2.00", z: 6.00 }
+    ];
+
+    const canvas = document.getElementById('sigmaCanvas');
+    const ctx = canvas.getContext('2d');
+    const tooltip = document.getElementById('chartTooltip');
+
+    let hoverState = null; // { rawX: number, absZ: number, snappedCp: string | null }
+    let chartLayout = { pad: { top: 48, right: 32, bottom: 54, left: 48 }, xMin: -6.5, xMax: 6.5, yMax: 0.43, width: 0, height: 0 };
+
+    function normalPDF(x) {
+      return Math.exp(-0.5 * x * x) / Math.sqrt(2 * Math.PI);
+    }
+
+    // 고정밀 상보오차함수(erfc) 기반 표준정규분포 우측 꼬리 확률 P(Z >= z) 계산
+    function normalTailProb(z) {
+      const absZ = Math.abs(z);
+      if (absZ === 0) return 0.5;
+      // Abramowitz & Stegun 7.1.26 근사식 (오차 < 1.5e-7) + 큰 z에 대한 연속분수 보정
+      const x = absZ / Math.SQRT2;
+      if (x > 5.0) {
+        // 큰 x에서 언더플로우 방지용 점근 급수
+        const invX2 = 1 / (x * x);
+        const term = 1 - 0.5 * invX2 + 0.75 * invX2 * invX2 - 1.875 * invX2 * invX2 * invX2;
+        const erfcVal = (Math.exp(-x * x) / (x * Math.sqrt(Math.PI))) * term;
+        return 0.5 * erfcVal;
+      }
+      const p = 0.3275911;
+      const a1 = 0.254829592;
+      const a2 = -0.284496736;
+      const a3 = 1.421413741;
+      const a4 = -1.453152027;
+      const a5 = 1.061405429;
+      const t = 1 / (1 + p * x);
+      const erfcVal = (((((a5 * t + a4) * t + a3) * t + a2) * t + a1) * t) * Math.exp(-x * x);
+      return 0.5 * erfcVal;
+    }
+
+    function formatPct(pct) {
+      if (pct >= 0.0001) return pct.toFixed(6) + "%";
+      if (pct === 0) return "0.000000%";
+      return pct.toExponential(3) + "%";
+    }
+
+    function formatPpm(ppm) {
+      if (ppm >= 1000) return ppm.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " PPM";
+      if (ppm >= 0.01) return ppm.toFixed(2) + " PPM";
+      if (ppm >= 0.0001) return ppm.toFixed(4) + " PPM";
+      if (ppm === 0) return "0.000 PPM";
+      return ppm.toExponential(3) + " PPM";
+    }
+
+    function drawChart() {
+      const dpr = window.devicePixelRatio || 1;
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width === 0) return;
+
+      canvas.width = rect.width * dpr;
+      canvas.height = rect.height * dpr;
+      ctx.scale(dpr, dpr);
+
+      const width = rect.width;
+      const height = rect.height;
+      const pad = { top: 48, right: 32, bottom: 54, left: 48 };
+      const plotW = width - pad.left - pad.right;
+      const plotH = height - pad.top - pad.bottom;
+
+      const xMin = -6.5;
+      const xMax = 6.5;
+      const yMax = 0.43;
+
+      chartLayout = { pad, xMin, xMax, yMax, width, height, plotW, plotH };
+
+      const toX = (z) => pad.left + ((z - xMin) / (xMax - xMin)) * plotW;
+      const toY = (y) => pad.top + plotH - (y / yMax) * plotH;
+
+      ctx.clearRect(0, 0, width, height);
+
+      // 수평 그리드
+      ctx.strokeStyle = '#f1f5f9';
+      ctx.lineWidth = 1;
+      for (let y = 0.1; y <= 0.4; y += 0.1) {
+        ctx.beginPath();
+        ctx.moveTo(pad.left, toY(y));
+        ctx.lineTo(width - pad.right, toY(y));
+        ctx.stroke();
+      }
+
+      // 마우스 위치에 따른 양측 꼬리(불량) 영역 실시간 음영 처리
+      if (hoverState) {
+        const zVal = hoverState.absZ;
+        ctx.fillStyle = 'rgba(220, 38, 38, 0.20)';
+
+        // 좌측 꼬리 (-6.5 ~ -|Z|)
+        ctx.beginPath();
+        ctx.moveTo(toX(xMin), toY(0));
+        for (let z = xMin; z <= -zVal; z += 0.025) {
+          ctx.lineTo(toX(z), toY(normalPDF(z)));
+        }
+        ctx.lineTo(toX(-zVal), toY(normalPDF(-zVal)));
+        ctx.lineTo(toX(-zVal), toY(0));
+        ctx.closePath();
+        ctx.fill();
+
+        // 우측 꼬리 (+|Z| ~ +6.5)
+        ctx.beginPath();
+        ctx.moveTo(toX(zVal), toY(0));
+        for (let z = zVal; z <= xMax; z += 0.025) {
+          ctx.lineTo(toX(z), toY(normalPDF(z)));
+        }
+        ctx.lineTo(toX(xMax), toY(0));
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // 정규분포 곡선 내부 연한 채우기
+      ctx.beginPath();
+      ctx.moveTo(toX(xMin), toY(0));
+      for (let z = xMin; z <= xMax; z += 0.03) {
+        ctx.lineTo(toX(z), toY(normalPDF(z)));
+      }
+      ctx.lineTo(toX(xMax), toY(0));
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(30, 64, 175, 0.07)';
+      ctx.fill();
+
+      // 정규분포 외곽선
+      ctx.beginPath();
+      for (let z = xMin; z <= xMax; z += 0.03) {
+        const px = toX(z);
+        const py = toY(normalPDF(z));
+        if (z === xMin) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.strokeStyle = '#1e40af';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+
+      // X축 및 중앙 평균선
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(pad.left, toY(0));
+      ctx.lineTo(width - pad.right, toY(0));
+      ctx.stroke();
+
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(toX(0), pad.top);
+      ctx.lineTo(toX(0), toY(0));
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.fillStyle = '#475569';
+      ctx.font = 'bold 12px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('평균 (μ = 0)', toX(0), pad.top - 12);
+
+      // X축 정수 시그마 눈금 (-6σ ~ +6σ)
+      ctx.font = '12px sans-serif';
+      for (let s = -6; s <= 6; s++) {
+        const sx = toX(s);
+        ctx.beginPath();
+        ctx.moveTo(sx, toY(0));
+        ctx.lineTo(sx, toY(0) + 5);
+        ctx.strokeStyle = '#64748b';
+        ctx.stroke();
+        ctx.fillText(s === 0 ? '0' : `${s > 0 ? '+' : ''}${s}σ`, sx, toY(0) + 22);
+      }
+
+      // 기존 고정 임계값 기준선 및 포인트 표시 (그대로 유지)
+      thresholdData.forEach((item, idx) => {
+        const isSnapped = hoverState && hoverState.snappedCp === item.cp;
+        const is133 = item.cp === "1.33";
+        const yVal = normalPDF(item.z);
+
+        [-item.z, item.z].forEach((signedZ, sideIdx) => {
+          const cx = toX(signedZ);
+          const cy = toY(yVal);
+
+          ctx.beginPath();
+          ctx.setLineDash([3, 3]);
+          ctx.moveTo(cx, pad.top + 8);
+          ctx.lineTo(cx, toY(0));
+          ctx.strokeStyle = isSnapped ? '#0284c7' : (is133 ? '#0284c7' : 'rgba(100, 116, 139, 0.35)');
+          ctx.lineWidth = (isSnapped || is133) ? 1.4 : 1;
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          ctx.beginPath();
+          ctx.arc(cx, cy, isSnapped ? 6 : (is133 ? 5.2 : 4), 0, Math.PI * 2);
+          ctx.fillStyle = isSnapped ? '#0284c7' : (is133 ? '#0284c7' : '#1e40af');
+          ctx.fill();
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+
+          if (sideIdx === 1) {
+            ctx.fillStyle = (isSnapped || is133) ? '#0284c7' : '#334155';
+            ctx.font = (isSnapped || is133) ? 'bold 11px sans-serif' : '10.5px sans-serif';
+            ctx.textAlign = 'center';
+            const offsetY = (idx % 2 === 0) ? 14 : 28;
+            ctx.fillText(`Cp ${item.cp}`, cx, Math.max(pad.top + 12, cy - offsetY));
+          }
+        });
+      });
+
+      // 마우스 이동에 따른 동적 수직 크로스헤어 라인 & 양측 대칭 포인터 그리기
+      if (hoverState) {
+        const zVal = hoverState.absZ;
+        const yVal = normalPDF(zVal);
+        const cy = toY(yVal);
+
+        // 대칭선 (-|Z|) 및 현재 커서선 (+|Z|)
+        [-zVal, zVal].forEach((signedZ) => {
+          const cx = toX(signedZ);
+          const isPrimarySide = Math.sign(signedZ) === Math.sign(hoverState.rawX) || hoverState.rawX === 0;
+
+          ctx.beginPath();
+          ctx.setLineDash(isPrimarySide ? [] : [4, 3]);
+          ctx.moveTo(cx, pad.top + 4);
+          ctx.lineTo(cx, toY(0));
+          ctx.strokeStyle = isPrimarySide ? '#dc2626' : 'rgba(220, 38, 38, 0.65)';
+          ctx.lineWidth = isPrimarySide ? 2 : 1.4;
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          // 곡선 위 교차점 강조 원
+          ctx.beginPath();
+          ctx.arc(cx, cy, isPrimarySide ? 6.5 : 5, 0, Math.PI * 2);
+          ctx.fillStyle = '#dc2626';
+          ctx.fill();
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        });
+
+        // X축 하단에 현재 σ 값 배지 표시
+        const cursorX = toX(hoverState.rawX);
+        ctx.fillStyle = '#dc2626';
+        ctx.fillRect(cursorX - 28, toY(0) + 27, 56, 19);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 11px sans-serif';
+        ctx.textAlign = 'center';
+        const signStr = hoverState.rawX > 0 ? '+' : '';
+        ctx.fillText(`${signStr}${hoverState.rawX.toFixed(2)}σ`, cursorX, toY(0) + 40);
+      }
+    }
+
+    canvas.addEventListener('mousemove', (e) => {
+      const rect = canvas.getBoundingClientRect();
+      const mx = e.clientX - rect.left;
+      const my = e.clientY - rect.top;
+      const { pad, xMin, xMax, plotW, height } = chartLayout;
+
+      // 그래프 플롯 영역 내부인지 확인
+      if (mx < pad.left || mx > rect.width - pad.right || my < pad.top - 10 || my > height - pad.bottom + 15) {
+        if (hoverState) {
+          hoverState = null;
+          tooltip.style.display = 'none';
+          drawChart();
+        }
+        return;
+      }
+
+      // 마우스 X 좌표를 표준편차(Z) 값으로 연속 변환
+      let rawZ = xMin + ((mx - pad.left) / plotW) * (xMax - xMin);
+      rawZ = Math.max(-6.3, Math.min(6.3, rawZ));
+
+      // 기존 임계값(±0.035σ 이내) 근처에 오면 정확한 임계값으로 미세 스냅하여 환산표 숫자와 완벽 일치 지원
+      let snappedItem = null;
+      for (const item of thresholdData) {
+        if (Math.abs(Math.abs(rawZ) - item.z) < 0.035) {
+          snappedItem = item;
+          rawZ = (rawZ < 0 ? -1 : 1) * item.z;
+          break;
+        }
+      }
+
+      const absZ = Math.abs(rawZ);
+      const cpVal = absZ / 3.0;
+      const sigma6 = absZ + 1.5;
+
+      const oneTailProb = normalTailProb(absZ);
+      const twoTailProb = Math.min(1.0, 2.0 * oneTailProb);
+
+      const onePct = oneTailProb * 100;
+      const twoPct = twoTailProb * 100;
+      const onePpm = oneTailProb * 1000000;
+      const twoPpm = twoTailProb * 1000000;
+
+      hoverState = {
+        rawX: rawZ,
+        absZ: absZ,
+        snappedCp: snappedItem ? snappedItem.cp : null
+      };
+
+      drawChart();
+
+      // 툴팁 내용 업데이트
+      const displayCp = snappedItem ? snappedItem.cp : cpVal.toFixed(2);
+      document.getElementById('ttTitle').textContent = `Cp / Cpk = ${displayCp}`;
+      const badgeEl = document.getElementById('ttBadge');
+      if (snappedItem) {
+        badgeEl.style.display = 'inline-block';
+        badgeEl.textContent = `환산표 기준 (${snappedItem.cp})`;
+      } else {
+        badgeEl.style.display = 'none';
+      }
+
+      const signPrefix = rawZ > 0 ? '+' : '';
+      document.getElementById('ttX').textContent = `${signPrefix}${rawZ.toFixed(2)}σ`;
+      document.getElementById('ttZ').textContent = `${absZ.toFixed(2)}σ`;
+      document.getElementById('tt6s').textContent = `${sigma6.toFixed(2)}σ`;
+      document.getElementById('ttTwoPct').textContent = formatPct(twoPct);
+      document.getElementById('ttTwoPpm').textContent = formatPpm(twoPpm);
+      document.getElementById('ttOnePct').textContent = formatPct(onePct);
+      document.getElementById('ttOnePpm').textContent = formatPpm(onePpm);
+
+      tooltip.style.display = 'block';
+      const ttWidth = 265;
+      const leftPos = (e.clientX + ttWidth + 22 > window.innerWidth)
+        ? e.clientX - ttWidth - 16
+        : e.clientX + 16;
+      tooltip.style.left = `${leftPos}px`;
+      tooltip.style.top = `${Math.max(10, Math.min(window.innerHeight - 230, e.clientY - 40))}px`;
+    });
+
+    canvas.addEventListener('mouseleave', () => {
+      hoverState = null;
+      tooltip.style.display = 'none';
+      drawChart();
+    });
+
+    window.addEventListener('resize', () => {
+      if (currentSlide === 3) drawChart();
+    });
+  </script>
+</body>
+</html>
