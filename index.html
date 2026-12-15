@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>AXSS Repository 파일 관리자</title>
+<title>SIGMAX Repository 파일 관리자</title>
 <style>
   @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;600;700;800&display=swap');
 
@@ -50,6 +50,18 @@
     display: flex;
     flex-direction: column;
     overflow: hidden;
+  }
+
+  body.resizing-col {
+    cursor: col-resize !important;
+  }
+
+  body.resizing-col iframe {
+    pointer-events: none !important;
+  }
+
+  body.resizing-col .sidebar {
+    transition: none !important;
   }
 
   /* Top Repository Control Bar */
@@ -213,16 +225,29 @@
     overflow: hidden;
   }
 
-  /* Left Sidebar */
+  /* Left Sidebar (Resizable & Collapsible) */
   .sidebar {
     width: 310px;
-    min-width: 220px;
-    max-width: 550px;
+    min-width: 180px;
+    max-width: 720px;
     background: var(--bg-sidebar);
     border-right: 1px solid var(--border-color);
     display: flex;
     flex-direction: column;
     min-height: 0;
+    flex-shrink: 0;
+    transition: width 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+                min-width 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+                opacity 0.16s ease;
+  }
+
+  .sidebar.collapsed {
+    width: 0 !important;
+    min-width: 0 !important;
+    border-right: none;
+    opacity: 0;
+    overflow: hidden;
+    pointer-events: none;
   }
 
   .sidebar-header {
@@ -238,6 +263,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 6px;
   }
 
   .sidebar-title {
@@ -245,11 +271,13 @@
     font-weight: 800;
     color: var(--text-sub);
     letter-spacing: 0.02em;
+    white-space: nowrap;
   }
 
   .tree-actions {
     display: flex;
     gap: 4px;
+    flex-shrink: 0;
   }
 
   .icon-btn {
@@ -261,10 +289,22 @@
     padding: 3px 7px;
     border-radius: 5px;
     cursor: pointer;
+    white-space: nowrap;
   }
 
   .icon-btn:hover {
     background: #e2e8f0;
+    color: var(--text-main);
+  }
+
+  .icon-btn.hide-btn {
+    background: #eff6ff;
+    border-color: #bfdbfe;
+    color: #1d4ed8;
+  }
+
+  .icon-btn.hide-btn:hover {
+    background: #dbeafe;
   }
 
   .tree-search {
@@ -365,17 +405,58 @@
   .ext-docx { background: #dbeafe; color: #1e40af; }
   .ext-code { background: #f1f5f9; color: #475569; }
 
-  /* Resizer */
+  /* Resizer & Edge Collapse/Expand Handle */
   .resizer {
-    width: 5px;
-    background: transparent;
+    width: 8px;
+    background: #f1f5f9;
+    border-right: 1px solid #cbd5e1;
     cursor: col-resize;
-    transition: background 0.15s;
+    transition: background 0.15s, width 0.15s;
     flex-shrink: 0;
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 15;
   }
 
   .resizer:hover, .resizer.dragging {
-    background: #93c5fd;
+    background: #bfdbfe;
+    border-right-color: #60a5fa;
+  }
+
+  .resizer.collapsed {
+    width: 16px;
+    background: #e2e8f0;
+  }
+
+  .resizer.collapsed:hover {
+    background: #dbeafe;
+  }
+
+  .resizer-toggle-btn {
+    width: 16px;
+    height: 44px;
+    border-radius: 4px;
+    border: 1px solid #94a3b8;
+    background: #ffffff;
+    color: #334155;
+    font-size: 10px;
+    font-weight: 800;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.14);
+    transition: all 0.15s;
+    padding: 0;
+    line-height: 1;
+  }
+
+  .resizer-toggle-btn:hover {
+    background: #2563eb;
+    color: #ffffff;
+    border-color: #1d4ed8;
   }
 
   /* Main Pane */
@@ -396,6 +477,13 @@
     align-items: center;
     justify-content: space-between;
     gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .breadcrumb-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
     flex-wrap: wrap;
   }
 
@@ -829,7 +917,7 @@
   <!-- Top Repository URL Bar -->
   <header class="topbar">
     <div class="brand-title">
-      <span>📁 AXSS RepoExplorer</span>
+      <span>📁 SIGMAX RepoExplorer</span>
       <span class="brand-badge">Universal Viewer</span>
     </div>
 
@@ -838,8 +926,8 @@
         type="text"
         id="repoUrlInput"
         class="url-input"
-        value="https://ybcho.github.io/axss/"
-        placeholder="Repository URL 입력 (예: https://ybcho.github.io/axss/ 또는 https://github.com/ybcho/axss)"
+        value="https://ybcho.github.io/sigmax/"
+        placeholder="Repository URL 입력 (예: https://ybcho.github.io/sigmax/ 또는 https://github.com/ybcho/sigmax)"
         title="GitHub Pages URL 또는 GitHub Repository URL"
       />
       <select id="branchSelect" class="branch-select" title="브랜치 선택">
@@ -856,7 +944,7 @@
     </form>
 
     <div style="display:flex; gap:6px; align-items:center;">
-      <button type="button" class="btn btn-dark" id="resetDefaultBtn" title="기본 저장소 다시 불러오기">AXSS 기본 URL</button>
+      <button type="button" class="btn btn-dark" id="resetDefaultBtn" title="기본 저장소 다시 불러오기">SIGMAX 기본 URL</button>
       <button type="button" class="btn btn-dark" id="openLocalFolderBtn" title="내 PC의 로컬 폴더 열기">로컬 폴더</button>
       <input type="file" id="localFolderInput" webkitdirectory directory multiple style="display:none" />
     </div>
@@ -865,7 +953,7 @@
   <div id="statusBanner" class="status-banner" style="display:none;"></div>
 
   <!-- Main Workspace -->
-  <div class="workspace">
+  <div class="workspace" id="workspace">
     <!-- Left Directory Tree Sidebar -->
     <aside class="sidebar" id="sidebar">
       <div class="sidebar-header">
@@ -874,6 +962,7 @@
           <div class="tree-actions">
             <button type="button" class="icon-btn" id="expandAllBtn">모두 펼치기</button>
             <button type="button" class="icon-btn" id="collapseAllBtn">모두 접기</button>
+            <button type="button" class="icon-btn hide-btn" id="hideSidebarBtn" title="파일 트리 숨기기">◀ 숨기기</button>
           </div>
         </div>
         <input type="text" id="treeFilterInput" class="tree-search" placeholder="폴더 또는 파일명 검색..." />
@@ -881,13 +970,18 @@
       <div class="tree-container" id="treeContainer"></div>
     </aside>
 
-    <!-- Draggable Splitter -->
-    <div class="resizer" id="resizer" title="드래그하여 좌우 폭 조절"></div>
+    <!-- Draggable Splitter & Edge Toggle Handle -->
+    <div class="resizer" id="resizer" title="드래그하여 좌우 폭 조절 · 더블클릭하여 숨기기/열기">
+      <button type="button" class="resizer-toggle-btn" id="resizerToggleBtn" title="파일 트리 숨기기">◀</button>
+    </div>
 
     <!-- Right Detail & Viewer Pane -->
     <main class="main-pane">
       <div class="breadcrumb-bar">
-        <div class="breadcrumbs" id="breadcrumbs"></div>
+        <div class="breadcrumb-left">
+          <button type="button" class="btn btn-light" id="toggleSidebarBtn" title="왼쪽 파일 트리 열기/숨기기 (Ctrl+\)">◀ 트리 숨기기</button>
+          <div class="breadcrumbs" id="breadcrumbs"></div>
+        </div>
         <div style="font-size:11.5px; color:#64748b;">지원 포맷: 이미지 · HTML · PDF · HWPX · PPTX · XLSX · DOCX · 코드</div>
       </div>
 
@@ -895,7 +989,7 @@
         <div class="detail-left">
           <div class="detail-title-row">
             <span id="detailIcon" style="font-size:20px;">📁</span>
-            <h2 class="detail-title" id="detailName">axss</h2>
+            <h2 class="detail-title" id="detailName">sigmax</h2>
             <span class="ext-pill ext-code" id="detailBadge">FOLDER</span>
           </div>
           <div class="detail-meta-grid" id="detailMetaGrid"></div>
@@ -984,6 +1078,13 @@
       e.stopPropagation();
       return false;
     }
+
+    // Toggle Left File Tree Sidebar (Ctrl+\ or Cmd+\)
+    if (ctrlOrCmd && e.key === '\\') {
+      e.preventDefault();
+      setSidebarCollapsed(!repoState.sidebarCollapsed);
+      return false;
+    }
   }, true);
 
   /* ============================================================================
@@ -1043,20 +1144,22 @@
   /* ============================================================================
    * 2. Encapsulated Repository State & Tree Data Model
    * ============================================================================ */
-  const DEFAULT_REPO_URL = 'https://ybcho.github.io/axss/';
+  const DEFAULT_REPO_URL = 'https://ybcho.github.io/sigmax/';
 
   // Private WeakMap storing internal paths, SHA, raw URLs, and binary payloads
   const _nodeSecretMap = new WeakMap();
 
   const repoState = {
     sourceType: 'github',
-    repoTitle: 'ybcho/axss',
+    repoTitle: 'ybcho/sigmax',
     owner: 'ybcho',
-    repo: 'axss',
+    repo: 'sigmax',
     branch: 'main',
     rootNode: null,
     selectedNode: null,
     expandedNodes: new WeakSet(),
+    sidebarWidth: 310,
+    sidebarCollapsed: false,
     imageZoom: 1,
     imageRotate: 0,
     imageChecker: false,
@@ -1186,7 +1289,7 @@
   async function loadGithubRepository(url, requestedBranch = '') {
     const parsed = parseRepositoryUrl(url);
     if (!parsed) {
-      showBanner('올바른 Repository URL을 입력하세요. 예: https://ybcho.github.io/axss/ 또는 https://github.com/ybcho/axss', true);
+      showBanner('올바른 Repository URL을 입력하세요. 예: https://ybcho.github.io/sigmax/ 또는 https://github.com/ybcho/sigmax', true);
       return;
     }
 
@@ -1283,7 +1386,7 @@
     }
   }
 
-  function resetToDefaultAxss() {
+  function resetToDefaultSigmax() {
     document.getElementById('repoUrlInput').value = DEFAULT_REPO_URL;
     loadGithubRepository(DEFAULT_REPO_URL);
   }
@@ -2183,7 +2286,7 @@
   }
 
   /* ============================================================================
-   * 9. Utilities, Resizer & Event Bindings
+   * 9. Utilities, Resizable & Collapsible Sidebar, Event Bindings
    * ============================================================================ */
   function escapeHtml(str) {
     return String(str)
@@ -2217,7 +2320,7 @@
     }
   });
 
-  document.getElementById('resetDefaultBtn').addEventListener('click', resetToDefaultAxss);
+  document.getElementById('resetDefaultBtn').addEventListener('click', resetToDefaultSigmax);
   document.getElementById('openLocalFolderBtn').addEventListener('click', () => {
     document.getElementById('localFolderInput').click();
   });
@@ -2225,20 +2328,70 @@
   document.getElementById('collapseAllBtn').addEventListener('click', () => expandAllDirs(false));
   document.getElementById('treeFilterInput').addEventListener('input', renderTree);
 
-  // Resizable Sidebar Splitter
+  // Resizable & Collapsible Sidebar Logic
+  const workspace = document.getElementById('workspace');
   const resizer = document.getElementById('resizer');
   const sidebar = document.getElementById('sidebar');
+  const hideSidebarBtn = document.getElementById('hideSidebarBtn');
+  const toggleSidebarBtn = document.getElementById('toggleSidebarBtn');
+  const resizerToggleBtn = document.getElementById('resizerToggleBtn');
+
+  function setSidebarCollapsed(collapsed) {
+    repoState.sidebarCollapsed = Boolean(collapsed);
+    sidebar.classList.toggle('collapsed', repoState.sidebarCollapsed);
+    resizer.classList.toggle('collapsed', repoState.sidebarCollapsed);
+
+    if (repoState.sidebarCollapsed) {
+      toggleSidebarBtn.textContent = '📂 파일 트리 열기';
+      toggleSidebarBtn.classList.add('active');
+      resizerToggleBtn.textContent = '▶';
+      resizerToggleBtn.title = '파일 트리 열기';
+    } else {
+      sidebar.style.width = `${repoState.sidebarWidth}px`;
+      toggleSidebarBtn.textContent = '◀ 트리 숨기기';
+      toggleSidebarBtn.classList.remove('active');
+      resizerToggleBtn.textContent = '◀';
+      resizerToggleBtn.title = '파일 트리 숨기기';
+    }
+  }
+
+  hideSidebarBtn.addEventListener('click', () => setSidebarCollapsed(true));
+  toggleSidebarBtn.addEventListener('click', () => setSidebarCollapsed(!repoState.sidebarCollapsed));
+  resizerToggleBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    setSidebarCollapsed(!repoState.sidebarCollapsed);
+  });
+  resizer.addEventListener('dblclick', () => setSidebarCollapsed(!repoState.sidebarCollapsed));
+
   let isResizing = false;
 
-  resizer.addEventListener('mousedown', () => {
+  resizer.addEventListener('mousedown', (e) => {
+    if (e.button !== 0 || e.target === resizerToggleBtn) return;
     isResizing = true;
     resizer.classList.add('dragging');
-    document.body.style.cursor = 'col-resize';
+    document.body.classList.add('resizing-col');
   });
 
   document.addEventListener('mousemove', (e) => {
     if (!isResizing) return;
-    const newWidth = Math.min(550, Math.max(220, e.clientX));
+    const workspaceLeft = workspace.getBoundingClientRect().left;
+    const rawWidth = e.clientX - workspaceLeft;
+
+    // Auto-hide if dragged narrower than 95px
+    if (rawWidth < 95) {
+      if (!repoState.sidebarCollapsed) {
+        setSidebarCollapsed(true);
+      }
+      return;
+    }
+
+    if (repoState.sidebarCollapsed) {
+      setSidebarCollapsed(false);
+    }
+
+    const maxAllowed = Math.max(320, Math.min(720, window.innerWidth - 280));
+    const newWidth = Math.min(maxAllowed, Math.max(180, rawWidth));
+    repoState.sidebarWidth = newWidth;
     sidebar.style.width = `${newWidth}px`;
   });
 
@@ -2246,7 +2399,7 @@
     if (isResizing) {
       isResizing = false;
       resizer.classList.remove('dragging');
-      document.body.style.cursor = '';
+      document.body.classList.remove('resizing-col');
     }
   });
 
