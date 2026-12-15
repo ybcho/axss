@@ -692,17 +692,51 @@
     padding: 24px;
     background: #0f172a;
     gap: 14px;
+    overflow: auto;
+  }
+
+  .media-viewer-wrap.video-mode {
+    align-items: stretch;
+    justify-content: flex-start;
   }
 
   .preview-video {
+    margin: auto;
+    flex-shrink: 0;
     max-width: 100%;
-    max-height: calc(100% - 24px);
+    max-height: 100%;
     width: auto;
     height: auto;
     border-radius: 10px;
     background: #000000;
     box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
     outline: none;
+    transition: width 0.1s ease-out, height 0.1s ease-out;
+  }
+
+  .video-zoom-toast {
+    position: absolute;
+    bottom: 18px;
+    right: 22px;
+    background: rgba(15, 23, 42, 0.88);
+    color: #f8fafc;
+    border: 1px solid rgba(148, 163, 184, 0.35);
+    padding: 6px 13px;
+    border-radius: 8px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12.5px;
+    font-weight: 700;
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
+    pointer-events: none;
+    opacity: 0;
+    transform: translateY(6px);
+    transition: opacity 0.16s ease, transform 0.16s ease;
+    z-index: 20;
+  }
+
+  .video-zoom-toast.visible {
+    opacity: 1;
+    transform: translateY(0);
   }
 
   .audio-player-card {
@@ -1139,6 +1173,32 @@
       setSidebarCollapsed(!repoState.sidebarCollapsed);
       return false;
     }
+
+    // Video Zoom Shortcuts (+ / - / 0 or Ctrl + +/-/0) when video viewer is active
+    if (!isEditableTarget(e.target) &&
+        repoState.selectedNode &&
+        repoState.selectedNode.type === 'file' &&
+        getFileCategory(repoState.selectedNode.name) === 'video' &&
+        typeof repoState.adjustVideoZoom === 'function') {
+      if (e.key === '+' || e.key === '=') {
+        e.preventDefault();
+        e.stopPropagation();
+        repoState.adjustVideoZoom(0.25);
+        return false;
+      }
+      if (e.key === '-' || e.key === '_') {
+        e.preventDefault();
+        e.stopPropagation();
+        repoState.adjustVideoZoom(-0.25);
+        return false;
+      }
+      if (e.key === '0') {
+        e.preventDefault();
+        e.stopPropagation();
+        repoState.setVideoZoomExact(1.0);
+        return false;
+      }
+    }
   }, true);
 
   /* ============================================================================
@@ -1217,6 +1277,10 @@
     sidebarCollapsed: false,
     imageZoom: 1,
     imageRotate: 0,
+    videoZoom: 1,
+    adjustVideoZoom: null,
+    setVideoZoomExact: null,
+    viewerCleanup: null,
     imageChecker: false,
     htmlMode: 'preview',
     mdMode: 'rendered',
@@ -1740,10 +1804,17 @@
 
   async function selectNode(node) {
     cleanupObjectUrls();
+    if (typeof repoState.viewerCleanup === 'function') {
+      try { repoState.viewerCleanup(); } catch (_) {}
+      repoState.viewerCleanup = null;
+    }
+    repoState.adjustVideoZoom = null;
+    repoState.setVideoZoomExact = null;
 
     repoState.selectedNode = node;
     repoState.imageZoom = 1;
     repoState.imageRotate = 0;
+    repoState.videoZoom = 1;
     repoState.pptxSlideIdx = 0;
     repoState.xlsxSheetIdx = 0;
 
@@ -1963,12 +2034,16 @@
           <option value="1.5">1.5x</option>
           <option value="2">2.0x</option>
         </select>
+        <span style="width:1px; height:18px; background:#cbd5e1; margin:0 2px;"></span>
+        <button type="button" class="btn btn-light" id="vidZoomOutBtn" title="동영상 축소 (-)">🔍 축소 (-)</button>
+        <button type="button" class="btn btn-light" id="vidZoomResetBtn" title="기본 크기 (100% · 단축키 0)" style="min-width:56px; font-family:'JetBrains Mono',monospace;">100%</button>
+        <button type="button" class="btn btn-light" id="vidZoomInBtn" title="동영상 확대 (+)">🔍 확대 (+)</button>
       </div>
       <span id="vidMetaInfo" style="font-size:12px; font-weight:700; color:#475569;">동영상 스트림 연결 중...</span>
     `;
 
     stageEl.innerHTML = `
-      <div class="media-viewer-wrap" id="mediaWrap">
+      <div class="media-viewer-wrap video-mode" id="mediaWrap" title="Ctrl + 마우스휠로 동영상 크기 조절">
         <video
           id="previewVideo"
           class="preview-video"
@@ -1979,14 +2054,113 @@
           disablePictureInPicture
         ></video>
       </div>
+      <div class="video-zoom-toast" id="vidZoomToast">🔍 100%</div>
     `;
 
+    const mediaWrap = document.getElementById('mediaWrap');
     const videoEl = document.getElementById('previewVideo');
     const metaInfoEl = document.getElementById('vidMetaInfo');
     const playPauseBtn = document.getElementById('vidPlayPauseBtn');
     const muteBtn = document.getElementById('vidMuteBtn');
     const loopBtn = document.getElementById('vidLoopBtn');
     const speedSelect = document.getElementById('vidSpeedSelect');
+    const zoomOutBtn = document.getElementById('vidZoomOutBtn');
+    const zoomResetBtn = document.getElementById('vidZoomResetBtn');
+    const zoomInBtn = document.getElementById('vidZoomInBtn');
+    const zoomToastEl = document.getElementById('vidZoomToast');
+
+    let zoomToastTimer = null;
+    function showVideoZoomToast(pct) {
+      if (!zoomToastEl) return;
+      zoomToastEl.textContent = `🔍 ${pct}%`;
+      zoomToastEl.classList.add('visible');
+      clearTimeout(zoomToastTimer);
+      zoomToastTimer = setTimeout(() => {
+        zoomToastEl.classList.remove('visible');
+      }, 1100);
+    }
+
+    function applyVideoSize(showToast = false) {
+      if (!document.body.contains(videoEl) || !document.body.contains(mediaWrap)) return;
+      const pct = Math.round(repoState.videoZoom * 100);
+      zoomResetBtn.textContent = `${pct}%`;
+
+      const vw = videoEl.videoWidth;
+      const vh = videoEl.videoHeight;
+      if (vw > 0 && vh > 0) {
+        const availW = Math.max(160, mediaWrap.clientWidth - 48);
+        const availH = Math.max(120, mediaWrap.clientHeight - 48);
+        const fitScale = Math.min(availW / vw, availH / vh, 1);
+        const targetW = Math.max(120, Math.round(vw * fitScale * repoState.videoZoom));
+        const targetH = Math.max(68, Math.round(vh * fitScale * repoState.videoZoom));
+
+        videoEl.style.maxWidth = 'none';
+        videoEl.style.maxHeight = 'none';
+        videoEl.style.width = `${targetW}px`;
+        videoEl.style.height = `${targetH}px`;
+      } else {
+        videoEl.style.maxWidth = repoState.videoZoom <= 1 ? `${pct}%` : 'none';
+        videoEl.style.maxHeight = repoState.videoZoom <= 1 ? `${pct}%` : 'none';
+        videoEl.style.width = repoState.videoZoom > 1 ? `${pct}%` : 'auto';
+        videoEl.style.height = 'auto';
+      }
+
+      if (showToast) {
+        showVideoZoomToast(pct);
+      }
+    }
+
+    function setVideoZoomAtPoint(nextZoom, clientX, clientY, showToast = true) {
+      const clamped = Math.min(4.0, Math.max(0.2, Math.round(nextZoom * 100) / 100));
+      const prevW = mediaWrap.scrollWidth;
+      const prevH = mediaWrap.scrollHeight;
+      const rect = mediaWrap.getBoundingClientRect();
+      const relX = clientX !== undefined ? (clientX - rect.left + mediaWrap.scrollLeft) / Math.max(1, prevW) : 0.5;
+      const relY = clientY !== undefined ? (clientY - rect.top + mediaWrap.scrollTop) / Math.max(1, prevH) : 0.5;
+
+      repoState.videoZoom = clamped;
+      applyVideoSize(showToast);
+
+      requestAnimationFrame(() => {
+        if (!document.body.contains(mediaWrap)) return;
+        const newW = mediaWrap.scrollWidth;
+        const newH = mediaWrap.scrollHeight;
+        if (clientX !== undefined && newW > mediaWrap.clientWidth) {
+          mediaWrap.scrollLeft = Math.max(0, relX * newW - (clientX - rect.left));
+        }
+        if (clientY !== undefined && newH > mediaWrap.clientHeight) {
+          mediaWrap.scrollTop = Math.max(0, relY * newH - (clientY - rect.top));
+        }
+      });
+    }
+
+    repoState.adjustVideoZoom = (delta) => setVideoZoomAtPoint(repoState.videoZoom + delta, undefined, undefined, true);
+    repoState.setVideoZoomExact = (val) => setVideoZoomAtPoint(val, undefined, undefined, true);
+
+    zoomInBtn.onclick = () => setVideoZoomAtPoint(repoState.videoZoom + 0.25, undefined, undefined, true);
+    zoomOutBtn.onclick = () => setVideoZoomAtPoint(repoState.videoZoom - 0.25, undefined, undefined, true);
+    zoomResetBtn.onclick = () => setVideoZoomAtPoint(1.0, undefined, undefined, true);
+
+    // Ctrl + Mouse Wheel (or Cmd + Mouse Wheel) to zoom video size smoothly
+    mediaWrap.addEventListener('wheel', (e) => {
+      if (!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const step = Math.abs(e.deltaY) < 40 ? 0.05 : 0.1;
+      const delta = e.deltaY < 0 ? step : -step;
+      setVideoZoomAtPoint(repoState.videoZoom + delta, e.clientX, e.clientY, true);
+    }, { passive: false });
+
+    // Keep video size proportional when container / sidebar is resized
+    let resizeObserver = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver(() => applyVideoSize(false));
+      resizeObserver.observe(mediaWrap);
+    }
+    repoState.viewerCleanup = () => {
+      clearTimeout(zoomToastTimer);
+      if (resizeObserver) resizeObserver.disconnect();
+    };
 
     let candidateIdx = 0;
     let blobFallbackTried = false;
@@ -2000,7 +2174,8 @@
       const w = videoEl.videoWidth || 0;
       const h = videoEl.videoHeight || 0;
       const dur = formatDuration(videoEl.duration);
-      metaInfoEl.textContent = `해상도: ${w} × ${h} · 재생 시간: ${dur}`;
+      metaInfoEl.textContent = `해상도: ${w} × ${h} · 재생 시간: ${dur} · Ctrl+휠 크기 조절`;
+      applyVideoSize(false);
     });
 
     videoEl.addEventListener('play', () => { playPauseBtn.textContent = '⏸ 일시정지'; });
