@@ -1096,7 +1096,7 @@
   'use strict';
 
   /* ============================================================================
-   * 0. Right-Click, DevTools, View-Source, Copy & Print Protection
+   * 0. Right-Click, DevTools, View-Source, Copy & Print Protection + Global Zoom
    * ============================================================================ */
   function isEditableTarget(target) {
     if (!target || !target.tagName) return false;
@@ -1134,9 +1134,24 @@
     }
   }, true);
 
+  function setCtrlZoomReady(active) {
+    document.body.classList.toggle('ctrl-zoom-ready', Boolean(active));
+  }
+
+  window.addEventListener('blur', () => setCtrlZoomReady(false));
+  document.addEventListener('keyup', (e) => {
+    if (e.key === 'Control' || e.key === 'Meta' || (!e.ctrlKey && !e.metaKey)) {
+      setCtrlZoomReady(false);
+    }
+  }, true);
+
   document.addEventListener('keydown', (e) => {
     const key = (e.key || '').toLowerCase();
     const ctrlOrCmd = e.ctrlKey || e.metaKey;
+
+    if (e.key === 'Control' || e.key === 'Meta' || ctrlOrCmd) {
+      setCtrlZoomReady(true);
+    }
 
     // Block F12 (DevTools)
     if (e.key === 'F12' || e.keyCode === 123) {
@@ -1145,7 +1160,7 @@
       return false;
     }
 
-    // Block DevTools shortcuts: Ctrl+Shift+I/J/C/K, Cmd+Option+I/J/C/U
+    // Block DevTools shortcuts
     if ((e.ctrlKey && e.shiftKey && ['i', 'j', 'c', 'k'].includes(key)) ||
         (e.metaKey && e.altKey && ['i', 'j', 'c', 'u'].includes(key))) {
       e.preventDefault();
@@ -1174,35 +1189,31 @@
       return false;
     }
 
-    // Video Zoom Shortcuts (+ / - / 0 or Ctrl + +/-/0) when video viewer is active
-    if (!isEditableTarget(e.target) &&
-        repoState.selectedNode &&
-        repoState.selectedNode.type === 'file' &&
-        getFileCategory(repoState.selectedNode.name) === 'video' &&
-        typeof repoState.adjustVideoZoom === 'function') {
+    // Universal Viewer Zoom Shortcuts (+ / - / 0 or Ctrl/Cmd + +/-/0)
+    if (!isEditableTarget(e.target) && repoState.selectedNode) {
       if (e.key === '+' || e.key === '=') {
         e.preventDefault();
         e.stopPropagation();
-        repoState.adjustVideoZoom(0.25);
+        adjustViewerZoom(0.25);
         return false;
       }
       if (e.key === '-' || e.key === '_') {
         e.preventDefault();
         e.stopPropagation();
-        repoState.adjustVideoZoom(-0.25);
+        adjustViewerZoom(-0.25);
         return false;
       }
       if (e.key === '0') {
         e.preventDefault();
         e.stopPropagation();
-        repoState.setVideoZoomExact(1.0);
+        setViewerZoom(1.0);
         return false;
       }
     }
   }, true);
 
   /* ============================================================================
-   * 1. Pure-JS ZIP Reader (Zero External Dependency for HWPX / DOCX / PPTX / XLSX)
+   * 1. Pure-JS ZIP Reader (HWPX / DOCX / PPTX / XLSX)
    * ============================================================================ */
   async function readZipEntries(arrayBuffer) {
     const bytes = new Uint8Array(arrayBuffer);
@@ -1259,8 +1270,6 @@
    * 2. Encapsulated Repository State & Tree Data Model
    * ============================================================================ */
   const DEFAULT_REPO_URL = 'https://ybcho.github.io/sigmax/';
-
-  // Private WeakMap storing internal paths, SHA, raw URLs, and binary payloads
   const _nodeSecretMap = new WeakMap();
 
   const repoState = {
@@ -1275,14 +1284,11 @@
     activeObjectUrls: [],
     sidebarWidth: 310,
     sidebarCollapsed: false,
-    imageZoom: 1,
-    imageRotate: 0,
-    videoZoom: 1,
-    adjustVideoZoom: null,
-    setVideoZoomExact: null,
+    viewerZoom: 1,
+    applyCustomZoom: null,
     viewerCleanup: null,
+    imageRotate: 0,
     imageChecker: false,
-    htmlMode: 'preview',
     mdMode: 'rendered',
     pptxSlideIdx: 0,
     xlsxSheetIdx: 0
@@ -1309,7 +1315,7 @@
   function createNode(name, path, type, extra = {}) {
     const node = {
       name,
-      type, // 'folder' | 'file'
+      type,
       size: extra.size || 0,
       children: type === 'folder' ? [] : null
     };
@@ -1355,7 +1361,94 @@
   }
 
   /* ============================================================================
-   * 3. URL Parser (Supports GitHub Pages & github.com URLs)
+   * 3. Universal Zoom Controller (All File Formats + Ctrl+Wheel)
+   * ============================================================================ */
+  let zoomToastTimer = null;
+  function showZoomToast(pct) {
+    const toastEl = document.getElementById('viewerZoomToast');
+    if (!toastEl) return;
+    toastEl.textContent = `🔍 ${pct}%`;
+    toastEl.classList.add('visible');
+    clearTimeout(zoomToastTimer);
+    zoomToastTimer = setTimeout(() => {
+      toastEl.classList.remove('visible');
+    }, 1100);
+  }
+
+  function applyGenericStageZoom(zoom) {
+    const stageEl = document.getElementById('viewerStage');
+    if (!stageEl) return;
+    const target = stageEl.querySelector('.doc-paper, .pptx-slide-card, .xlsx-table, .audio-player-card, .binary-info-card, .folder-view');
+    if (target) {
+      if ('zoom' in target.style) {
+        target.style.zoom = String(zoom);
+      } else {
+        target.style.transformOrigin = 'top center';
+        target.style.transform = `scale(${zoom})`;
+      }
+      return;
+    }
+    const codeEl = stageEl.querySelector('.code-viewer');
+    if (codeEl) {
+      codeEl.style.fontSize = `${(12.5 * zoom).toFixed(2)}px`;
+    }
+  }
+
+  function setViewerZoom(nextZoom, clientX, clientY, showToast = true) {
+    const clamped = Math.min(4.0, Math.max(0.25, Math.round(nextZoom * 100) / 100));
+    repoState.viewerZoom = clamped;
+    const pct = Math.round(clamped * 100);
+
+    const resetBtn = document.getElementById('globalZoomResetBtn');
+    if (resetBtn) resetBtn.textContent = `${pct}%`;
+
+    if (typeof repoState.applyCustomZoom === 'function') {
+      repoState.applyCustomZoom(clamped, clientX, clientY);
+    } else {
+      applyGenericStageZoom(clamped);
+    }
+
+    if (showToast) {
+      showZoomToast(pct);
+    }
+  }
+
+  function adjustViewerZoom(delta, clientX, clientY) {
+    setViewerZoom(repoState.viewerZoom + delta, clientX, clientY, true);
+  }
+
+  document.getElementById('globalZoomOutBtn').addEventListener('click', () => adjustViewerZoom(-0.25));
+  document.getElementById('globalZoomInBtn').addEventListener('click', () => adjustViewerZoom(0.25));
+  document.getElementById('globalZoomResetBtn').addEventListener('click', () => setViewerZoom(1.0));
+
+  // Ctrl + Mouse Wheel across entire viewer stage (including PDF shield & all viewers)
+  const viewerStageEl = document.getElementById('viewerStage');
+  viewerStageEl.addEventListener('wheel', (e) => {
+    if (!e.ctrlKey && !e.metaKey) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const step = Math.abs(e.deltaY) < 40 ? 0.05 : 0.1;
+    const delta = e.deltaY < 0 ? step : -step;
+    adjustViewerZoom(delta, e.clientX, e.clientY);
+  }, { passive: false, capture: true });
+
+  // Receive Ctrl+Wheel & zoom shortcuts forwarded from inside HTML preview iframe
+  window.addEventListener('message', (e) => {
+    const data = e.data;
+    if (!data || typeof data !== 'object') return;
+    if (data.type === 'sigmax-viewer-wheel') {
+      const step = Math.abs(data.deltaY || 0) < 40 ? 0.05 : 0.1;
+      const delta = (data.deltaY || 0) < 0 ? step : -step;
+      adjustViewerZoom(delta);
+    } else if (data.type === 'sigmax-viewer-zoom-cmd') {
+      if (data.cmd === 'in') adjustViewerZoom(0.25);
+      else if (data.cmd === 'out') adjustViewerZoom(-0.25);
+      else if (data.cmd === 'reset') setViewerZoom(1.0);
+    }
+  });
+
+  /* ============================================================================
+   * 4. URL Parser & GitHub Repository Loader
    * ============================================================================ */
   function parseRepositoryUrl(rawUrl) {
     const cleaned = rawUrl.trim().replace(/\.git$/, '');
@@ -1365,13 +1458,7 @@
       const owner = pagesProjectMatch[1];
       const repo = pagesProjectMatch[2];
       const subPath = (pagesProjectMatch[3] || '').replace(/\/+$/, '');
-      return {
-        owner,
-        repo,
-        branch: '',
-        subPath,
-        pagesBaseUrl: `https://${owner}.github.io/${repo}/`
-      };
+      return { owner, repo, branch: '', subPath, pagesBaseUrl: `https://${owner}.github.io/${repo}/` };
     }
 
     const pagesRootMatch = cleaned.match(/^https?:\/\/([a-zA-Z0-9-]+)\.github\.io\/?(?:\/([^?#]*))?$/i);
@@ -1379,13 +1466,7 @@
       const owner = pagesRootMatch[1];
       const repo = `${owner}.github.io`;
       const subPath = (pagesRootMatch[2] || '').replace(/\/+$/, '');
-      return {
-        owner,
-        repo,
-        branch: '',
-        subPath,
-        pagesBaseUrl: `https://${owner}.github.io/`
-      };
+      return { owner, repo, branch: '', subPath, pagesBaseUrl: `https://${owner}.github.io/` };
     }
 
     const githubMatch = cleaned.match(/github\.com\/([^\/]+)\/([^\/?#]+)(?:\/(?:tree|blob)\/([^\/]+)(?:\/([^?#]*))?)?/i);
@@ -1405,21 +1486,12 @@
     if (shortMatch) {
       const owner = shortMatch[1];
       const repo = shortMatch[2];
-      return {
-        owner,
-        repo,
-        branch: '',
-        subPath: '',
-        pagesBaseUrl: `https://${owner}.github.io/${repo}/`
-      };
+      return { owner, repo, branch: '', subPath: '', pagesBaseUrl: `https://${owner}.github.io/${repo}/` };
     }
 
     return null;
   }
 
-  /* ============================================================================
-   * 4. GitHub Repository Loader
-   * ============================================================================ */
   async function loadGithubRepository(url, requestedBranch = '') {
     const parsed = parseRepositoryUrl(url);
     if (!parsed) {
@@ -1466,9 +1538,7 @@
       const rawBase = `https://raw.githubusercontent.com/${parsed.owner}/${parsed.repo}/${encodeURIComponent(targetBranch)}`;
       const mediaBase = `https://media.githubusercontent.com/media/${parsed.owner}/${parsed.repo}/${encodeURIComponent(targetBranch)}`;
 
-      const root = createNode(parsed.repo, '', 'folder', {
-        pagesUrl: pagesBase
-      });
+      const root = createNode(parsed.repo, '', 'folder', { pagesUrl: pagesBase });
 
       for (const item of treeData.tree) {
         const encodedPath = item.path.split('/').map(encodeURIComponent).join('/');
@@ -1741,7 +1811,7 @@
   }
 
   /* ============================================================================
-   * 7. File Content Fetching & Universal Multi-Format Viewers
+   * 7. File Content Fetching & Compact Top-Bar Metadata Rendering
    * ============================================================================ */
   function formatBytes(bytes) {
     if (!bytes || bytes === 0) return '0 B';
@@ -1791,15 +1861,31 @@
     return new TextDecoder('utf-8').decode(bytes);
   }
 
-  // Show only the currently selected item's name (no parent path hierarchy)
-  function renderBreadcrumbs(node) {
+  // Top-bar single-row display: 양식분류, 파일크기, 선택된 파일명 (no duplicate detail panel)
+  function renderTopHeaderInfo(node) {
     const bc = document.getElementById('breadcrumbs');
-    bc.innerHTML = '';
-    const icon = node.type === 'folder' ? '📁' : '📄';
-    const span = document.createElement('span');
-    span.className = 'crumb-current';
-    span.textContent = `${icon} 선택 항목: ${node.name}`;
-    bc.appendChild(span);
+    const badgeInfo = getExtBadgeInfo(node);
+
+    if (node.type === 'folder') {
+      const subFolders = node.children.filter(c => c.type === 'folder').length;
+      const subFiles = node.children.filter(c => c.type === 'file').length;
+      const totalBytes = node.children.reduce((acc, c) => acc + (c.size || 0), 0);
+      bc.innerHTML = `
+        <span class="meta-chip"><strong>양식분류:</strong> FOLDER</span>
+        <span class="meta-chip"><strong>크기:</strong> ${formatBytes(totalBytes)} (폴더 ${subFolders} · 파일 ${subFiles})</span>
+        <span style="font-size:15px;">${badgeInfo.icon}</span>
+        <span class="crumb-current">${escapeHtml(node.name)}</span>
+      `;
+      return;
+    }
+
+    const category = getFileCategory(node.name).toUpperCase();
+    bc.innerHTML = `
+      <span class="meta-chip"><strong>양식분류:</strong> ${escapeHtml(category)}</span>
+      <span class="meta-chip"><strong>파일크기:</strong> ${formatBytes(node.size)}</span>
+      <span style="font-size:15px;">${badgeInfo.icon}</span>
+      <span class="crumb-current">${escapeHtml(node.name)}</span>
+    `;
   }
 
   async function selectNode(node) {
@@ -1808,58 +1894,31 @@
       try { repoState.viewerCleanup(); } catch (_) {}
       repoState.viewerCleanup = null;
     }
-    repoState.adjustVideoZoom = null;
-    repoState.setVideoZoomExact = null;
-
+    repoState.applyCustomZoom = null;
     repoState.selectedNode = node;
-    repoState.imageZoom = 1;
+    repoState.viewerZoom = 1;
     repoState.imageRotate = 0;
-    repoState.videoZoom = 1;
     repoState.pptxSlideIdx = 0;
     repoState.xlsxSheetIdx = 0;
 
-    renderBreadcrumbs(node);
+    const resetBtn = document.getElementById('globalZoomResetBtn');
+    if (resetBtn) resetBtn.textContent = '100%';
 
-    const badgeInfo = getExtBadgeInfo(node);
-    document.getElementById('detailIcon').textContent = badgeInfo.icon;
-    document.getElementById('detailName').textContent = node.name;
-    const badgeEl = document.getElementById('detailBadge');
-    badgeEl.textContent = badgeInfo.label;
-    badgeEl.className = `ext-pill ${badgeInfo.cls}`;
+    renderTopHeaderInfo(node);
 
-    const metaGrid = document.getElementById('detailMetaGrid');
-    const actionsEl = document.getElementById('detailActions');
     const toolbarEl = document.getElementById('viewerToolbar');
     const stageEl = document.getElementById('viewerStage');
 
-    actionsEl.innerHTML = '';
     toolbarEl.style.display = 'none';
     toolbarEl.innerHTML = '';
 
     if (node.type === 'folder') {
-      const subFolders = node.children.filter(c => c.type === 'folder').length;
-      const subFiles = node.children.filter(c => c.type === 'file').length;
-      const totalBytes = node.children.reduce((acc, c) => acc + (c.size || 0), 0);
-
-      // Path exposure completely removed
-      metaGrid.innerHTML = `
-        <span class="meta-chip"><strong>하위 폴더:</strong> ${subFolders}개</span>
-        <span class="meta-chip"><strong>하위 파일:</strong> ${subFiles}개</span>
-        <span class="meta-chip"><strong>직계 항목 크기:</strong> ${formatBytes(totalBytes)}</span>
-      `;
-
       renderFolderView(node, stageEl);
       return;
     }
 
-    // File Selected: Path & SHA exposure completely removed
     const category = getFileCategory(node.name);
-    metaGrid.innerHTML = `
-      <span class="meta-chip"><strong>양식 분류:</strong> ${category.toUpperCase()}</span>
-      <span class="meta-chip"><strong>파일 크기:</strong> ${formatBytes(node.size)}</span>
-    `;
-
-    stageEl.innerHTML = '<div style="padding:32px; color:#64748b; font-weight:600;">문서 내용을 불러와 분석하는 중입니다...</div>';
+    stageEl.innerHTML = '<div style="padding:28px; color:#64748b; font-weight:600;">문서 내용을 불러와 분석하는 중입니다...</div>';
 
     try {
       if (category === 'image') {
@@ -1886,11 +1945,11 @@
         await renderCodeOrMarkdownViewer(node, category, toolbarEl, stageEl);
       }
     } catch (err) {
-      stageEl.innerHTML = `<div style="padding:28px; color:#b91c1c; font-weight:700;">⚠️ 파일 렌더링 오류: ${escapeHtml(err.message)}</div>`;
+      stageEl.innerHTML = `<div style="padding:24px; color:#b91c1c; font-weight:700;">⚠️ 파일 렌더링 오류: ${escapeHtml(err.message)}</div>`;
     }
   }
 
-  /* Folder Directory Table View (Relative path column completely removed) */
+  /* Folder Directory Table View */
   function renderFolderView(folderNode, stageEl) {
     const subFolders = folderNode.children.filter(c => c.type === 'folder').length;
     const subFiles = folderNode.children.filter(c => c.type === 'file').length;
@@ -1946,32 +2005,76 @@
     toolbarEl.style.display = 'flex';
     toolbarEl.innerHTML = `
       <div class="viewer-toolbar-group">
-        <button type="button" class="btn btn-light" id="imgZoomOut">🔍 축소 (-)</button>
-        <button type="button" class="btn btn-light" id="imgZoomReset">100%</button>
-        <button type="button" class="btn btn-light" id="imgZoomIn">🔍 확대 (+)</button>
         <button type="button" class="btn btn-light" id="imgRotateBtn">↻ 90° 회전</button>
-        <button type="button" class="btn btn-light" id="imgCheckerBtn">투명 격자 배경</button>
+        <button type="button" class="btn btn-light ${repoState.imageChecker ? 'active' : ''}" id="imgCheckerBtn">투명 격자 배경</button>
       </div>
       <span id="imgDimInfo" style="font-size:12px; font-weight:700; color:#475569;">해상도 확인 중...</span>
     `;
 
-    stageEl.innerHTML = `<div class="image-viewer-wrap" id="imgWrap"><img id="previewImg" src="${url}" alt="${escapeHtml(node.name)}" draggable="false" /></div>`;
+    stageEl.innerHTML = `<div class="image-viewer-wrap ${repoState.imageChecker ? 'checkerboard' : ''}" id="imgWrap"><img id="previewImg" src="${url}" alt="${escapeHtml(node.name)}" draggable="false" /></div>`;
     const img = document.getElementById('previewImg');
     const wrap = document.getElementById('imgWrap');
 
-    const updateTransform = () => {
-      img.style.transform = `scale(${repoState.imageZoom}) rotate(${repoState.imageRotate}deg)`;
-      document.getElementById('imgZoomReset').textContent = `${Math.round(repoState.imageZoom * 100)}%`;
+    const applyImageZoom = (zoom, clientX, clientY) => {
+      if (!document.body.contains(img) || !document.body.contains(wrap)) return;
+      const prevW = wrap.scrollWidth;
+      const prevH = wrap.scrollHeight;
+      const rect = wrap.getBoundingClientRect();
+      const relX = clientX !== undefined ? (clientX - rect.left + wrap.scrollLeft) / Math.max(1, prevW) : 0.5;
+      const relY = clientY !== undefined ? (clientY - rect.top + wrap.scrollTop) / Math.max(1, prevH) : 0.5;
+
+      const nw = img.naturalWidth || 0;
+      const nh = img.naturalHeight || 0;
+      const rotated = repoState.imageRotate % 180 !== 0;
+
+      if (nw > 0 && nh > 0) {
+        const availW = Math.max(120, wrap.clientWidth - 32);
+        const availH = Math.max(120, wrap.clientHeight - 32);
+        const effW = rotated ? nh : nw;
+        const effH = rotated ? nw : nh;
+        const fitScale = Math.min(availW / effW, availH / effH, 1);
+        const targetW = Math.max(40, Math.round(nw * fitScale * zoom));
+        const targetH = Math.max(40, Math.round(nh * fitScale * zoom));
+        img.style.maxWidth = 'none';
+        img.style.maxHeight = 'none';
+        img.style.width = `${targetW}px`;
+        img.style.height = `${targetH}px`;
+      }
+      img.style.transform = `rotate(${repoState.imageRotate}deg)`;
+
+      requestAnimationFrame(() => {
+        if (!document.body.contains(wrap)) return;
+        const newW = wrap.scrollWidth;
+        const newH = wrap.scrollHeight;
+        if (clientX !== undefined && newW > wrap.clientWidth) {
+          wrap.scrollLeft = Math.max(0, relX * newW - (clientX - rect.left));
+        }
+        if (clientY !== undefined && newH > wrap.clientHeight) {
+          wrap.scrollTop = Math.max(0, relY * newH - (clientY - rect.top));
+        }
+      });
+    };
+
+    repoState.applyCustomZoom = applyImageZoom;
+
+    let resizeObserver = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver(() => applyImageZoom(repoState.viewerZoom));
+      resizeObserver.observe(wrap);
+    }
+    repoState.viewerCleanup = () => {
+      if (resizeObserver) resizeObserver.disconnect();
     };
 
     img.onload = () => {
       document.getElementById('imgDimInfo').textContent = `원본 크기: ${img.naturalWidth || 0} × ${img.naturalHeight || 0} px`;
+      applyImageZoom(repoState.viewerZoom);
     };
 
-    document.getElementById('imgZoomIn').onclick = () => { repoState.imageZoom = Math.min(5, repoState.imageZoom + 0.25); updateTransform(); };
-    document.getElementById('imgZoomOut').onclick = () => { repoState.imageZoom = Math.max(0.2, repoState.imageZoom - 0.25); updateTransform(); };
-    document.getElementById('imgZoomReset').onclick = () => { repoState.imageZoom = 1; repoState.imageRotate = 0; updateTransform(); };
-    document.getElementById('imgRotateBtn').onclick = () => { repoState.imageRotate = (repoState.imageRotate + 90) % 360; updateTransform(); };
+    document.getElementById('imgRotateBtn').onclick = () => {
+      repoState.imageRotate = (repoState.imageRotate + 90) % 360;
+      applyImageZoom(repoState.viewerZoom);
+    };
     document.getElementById('imgCheckerBtn').onclick = (e) => {
       repoState.imageChecker = !repoState.imageChecker;
       wrap.classList.toggle('checkerboard', repoState.imageChecker);
@@ -1979,17 +2082,12 @@
     };
   }
 
-  /* 1-B. Video Viewer (MP4 / WebM / MOV / OGV Streaming + Git LFS & Token Fallback) */
+  /* 1-B. Video Viewer */
   function getVideoMimeType(filename) {
     const ext = (filename.split('.').pop() || '').toLowerCase();
     const mimeMap = {
-      mp4: 'video/mp4',
-      m4v: 'video/mp4',
-      webm: 'video/webm',
-      ogv: 'video/ogg',
-      mov: 'video/quicktime',
-      avi: 'video/x-msvideo',
-      mkv: 'video/x-matroska'
+      mp4: 'video/mp4', m4v: 'video/mp4', webm: 'video/webm',
+      ogv: 'video/ogg', mov: 'video/quicktime', avi: 'video/x-msvideo', mkv: 'video/x-matroska'
     };
     return mimeMap[ext] || 'video/mp4';
   }
@@ -1999,16 +2097,13 @@
     const token = document.getElementById('tokenInput').value.trim();
     const mime = getVideoMimeType(node.name);
 
-    // Build ordered candidate stream sources
     const candidates = [];
     if (secret.fileObj) {
       candidates.push(trackObjectUrl(URL.createObjectURL(secret.fileObj)));
     } else if (token) {
-      // Authenticated fetch for private repositories
       const bytes = await fetchFileBytes(node);
       candidates.push(trackObjectUrl(URL.createObjectURL(new Blob([bytes], { type: mime }))));
     } else {
-      // Git LFS pointer files in GitHub are always tiny (~120-140 bytes); prioritize media.githubusercontent.com
       if (node.size > 0 && node.size < 1024 && secret.lfsMediaUrl) {
         candidates.push(secret.lfsMediaUrl);
       }
@@ -2034,27 +2129,14 @@
           <option value="1.5">1.5x</option>
           <option value="2">2.0x</option>
         </select>
-        <span style="width:1px; height:18px; background:#cbd5e1; margin:0 2px;"></span>
-        <button type="button" class="btn btn-light" id="vidZoomOutBtn" title="동영상 축소 (-)">🔍 축소 (-)</button>
-        <button type="button" class="btn btn-light" id="vidZoomResetBtn" title="기본 크기 (100% · 단축키 0)" style="min-width:56px; font-family:'JetBrains Mono',monospace;">100%</button>
-        <button type="button" class="btn btn-light" id="vidZoomInBtn" title="동영상 확대 (+)">🔍 확대 (+)</button>
       </div>
       <span id="vidMetaInfo" style="font-size:12px; font-weight:700; color:#475569;">동영상 스트림 연결 중...</span>
     `;
 
     stageEl.innerHTML = `
-      <div class="media-viewer-wrap video-mode" id="mediaWrap" title="Ctrl + 마우스휠로 동영상 크기 조절">
-        <video
-          id="previewVideo"
-          class="preview-video"
-          controls
-          playsinline
-          preload="metadata"
-          controlsList="nodownload"
-          disablePictureInPicture
-        ></video>
+      <div class="media-viewer-wrap video-mode" id="mediaWrap">
+        <video id="previewVideo" class="preview-video" controls playsinline preload="metadata" controlsList="nodownload" disablePictureInPicture></video>
       </div>
-      <div class="video-zoom-toast" id="vidZoomToast">🔍 100%</div>
     `;
 
     const mediaWrap = document.getElementById('mediaWrap');
@@ -2064,62 +2146,34 @@
     const muteBtn = document.getElementById('vidMuteBtn');
     const loopBtn = document.getElementById('vidLoopBtn');
     const speedSelect = document.getElementById('vidSpeedSelect');
-    const zoomOutBtn = document.getElementById('vidZoomOutBtn');
-    const zoomResetBtn = document.getElementById('vidZoomResetBtn');
-    const zoomInBtn = document.getElementById('vidZoomInBtn');
-    const zoomToastEl = document.getElementById('vidZoomToast');
 
-    let zoomToastTimer = null;
-    function showVideoZoomToast(pct) {
-      if (!zoomToastEl) return;
-      zoomToastEl.textContent = `🔍 ${pct}%`;
-      zoomToastEl.classList.add('visible');
-      clearTimeout(zoomToastTimer);
-      zoomToastTimer = setTimeout(() => {
-        zoomToastEl.classList.remove('visible');
-      }, 1100);
-    }
-
-    function applyVideoSize(showToast = false) {
+    function applyVideoZoom(zoom, clientX, clientY) {
       if (!document.body.contains(videoEl) || !document.body.contains(mediaWrap)) return;
-      const pct = Math.round(repoState.videoZoom * 100);
-      zoomResetBtn.textContent = `${pct}%`;
-
-      const vw = videoEl.videoWidth;
-      const vh = videoEl.videoHeight;
-      if (vw > 0 && vh > 0) {
-        const availW = Math.max(160, mediaWrap.clientWidth - 48);
-        const availH = Math.max(120, mediaWrap.clientHeight - 48);
-        const fitScale = Math.min(availW / vw, availH / vh, 1);
-        const targetW = Math.max(120, Math.round(vw * fitScale * repoState.videoZoom));
-        const targetH = Math.max(68, Math.round(vh * fitScale * repoState.videoZoom));
-
-        videoEl.style.maxWidth = 'none';
-        videoEl.style.maxHeight = 'none';
-        videoEl.style.width = `${targetW}px`;
-        videoEl.style.height = `${targetH}px`;
-      } else {
-        videoEl.style.maxWidth = repoState.videoZoom <= 1 ? `${pct}%` : 'none';
-        videoEl.style.maxHeight = repoState.videoZoom <= 1 ? `${pct}%` : 'none';
-        videoEl.style.width = repoState.videoZoom > 1 ? `${pct}%` : 'auto';
-        videoEl.style.height = 'auto';
-      }
-
-      if (showToast) {
-        showVideoZoomToast(pct);
-      }
-    }
-
-    function setVideoZoomAtPoint(nextZoom, clientX, clientY, showToast = true) {
-      const clamped = Math.min(4.0, Math.max(0.2, Math.round(nextZoom * 100) / 100));
+      const pct = Math.round(zoom * 100);
       const prevW = mediaWrap.scrollWidth;
       const prevH = mediaWrap.scrollHeight;
       const rect = mediaWrap.getBoundingClientRect();
       const relX = clientX !== undefined ? (clientX - rect.left + mediaWrap.scrollLeft) / Math.max(1, prevW) : 0.5;
       const relY = clientY !== undefined ? (clientY - rect.top + mediaWrap.scrollTop) / Math.max(1, prevH) : 0.5;
 
-      repoState.videoZoom = clamped;
-      applyVideoSize(showToast);
+      const vw = videoEl.videoWidth;
+      const vh = videoEl.videoHeight;
+      if (vw > 0 && vh > 0) {
+        const availW = Math.max(160, mediaWrap.clientWidth - 32);
+        const availH = Math.max(120, mediaWrap.clientHeight - 32);
+        const fitScale = Math.min(availW / vw, availH / vh, 1);
+        const targetW = Math.max(120, Math.round(vw * fitScale * zoom));
+        const targetH = Math.max(68, Math.round(vh * fitScale * zoom));
+        videoEl.style.maxWidth = 'none';
+        videoEl.style.maxHeight = 'none';
+        videoEl.style.width = `${targetW}px`;
+        videoEl.style.height = `${targetH}px`;
+      } else {
+        videoEl.style.maxWidth = zoom <= 1 ? `${pct}%` : 'none';
+        videoEl.style.maxHeight = zoom <= 1 ? `${pct}%` : 'none';
+        videoEl.style.width = zoom > 1 ? `${pct}%` : 'auto';
+        videoEl.style.height = 'auto';
+      }
 
       requestAnimationFrame(() => {
         if (!document.body.contains(mediaWrap)) return;
@@ -2134,57 +2188,34 @@
       });
     }
 
-    repoState.adjustVideoZoom = (delta) => setVideoZoomAtPoint(repoState.videoZoom + delta, undefined, undefined, true);
-    repoState.setVideoZoomExact = (val) => setVideoZoomAtPoint(val, undefined, undefined, true);
+    repoState.applyCustomZoom = applyVideoZoom;
 
-    zoomInBtn.onclick = () => setVideoZoomAtPoint(repoState.videoZoom + 0.25, undefined, undefined, true);
-    zoomOutBtn.onclick = () => setVideoZoomAtPoint(repoState.videoZoom - 0.25, undefined, undefined, true);
-    zoomResetBtn.onclick = () => setVideoZoomAtPoint(1.0, undefined, undefined, true);
-
-    // Ctrl + Mouse Wheel (or Cmd + Mouse Wheel) to zoom video size smoothly
-    mediaWrap.addEventListener('wheel', (e) => {
-      if (!e.ctrlKey && !e.metaKey) return;
-      e.preventDefault();
-      e.stopPropagation();
-      const step = Math.abs(e.deltaY) < 40 ? 0.05 : 0.1;
-      const delta = e.deltaY < 0 ? step : -step;
-      setVideoZoomAtPoint(repoState.videoZoom + delta, e.clientX, e.clientY, true);
-    }, { passive: false });
-
-    // Keep video size proportional when container / sidebar is resized
     let resizeObserver = null;
     if (typeof ResizeObserver !== 'undefined') {
-      resizeObserver = new ResizeObserver(() => applyVideoSize(false));
+      resizeObserver = new ResizeObserver(() => applyVideoZoom(repoState.viewerZoom));
       resizeObserver.observe(mediaWrap);
     }
     repoState.viewerCleanup = () => {
-      clearTimeout(zoomToastTimer);
       if (resizeObserver) resizeObserver.disconnect();
     };
 
     let candidateIdx = 0;
     let blobFallbackTried = false;
 
-    videoEl.addEventListener('contextmenu', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-    });
-
+    videoEl.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); });
     videoEl.addEventListener('loadedmetadata', () => {
       const w = videoEl.videoWidth || 0;
       const h = videoEl.videoHeight || 0;
       const dur = formatDuration(videoEl.duration);
-      metaInfoEl.textContent = `해상도: ${w} × ${h} · 재생 시간: ${dur} · Ctrl+휠 크기 조절`;
-      applyVideoSize(false);
+      metaInfoEl.textContent = `해상도: ${w} × ${h} · 재생 시간: ${dur}`;
+      applyVideoZoom(repoState.viewerZoom);
     });
 
     videoEl.addEventListener('play', () => { playPauseBtn.textContent = '⏸ 일시정지'; });
     videoEl.addEventListener('pause', () => { playPauseBtn.textContent = '▶ 재생'; });
 
     videoEl.addEventListener('error', async () => {
-      // Ignore error if user already switched to another file
       if (repoState.selectedNode !== node) return;
-
       candidateIdx++;
       if (candidateIdx < candidates.length) {
         metaInfoEl.textContent = `대체 스트림 경로 재시도 중 (${candidateIdx + 1}/${candidates.length})...`;
@@ -2192,8 +2223,6 @@
         videoEl.load();
         return;
       }
-
-      // Final fallback: fetch binary directly and wrap in typed Blob
       if (!blobFallbackTried && !secret.fileObj && secret.downloadUrl) {
         blobFallbackTried = true;
         try {
@@ -2205,50 +2234,34 @@
           return;
         } catch (_) {}
       }
-
       const mediaErr = videoEl.error;
       const errCodeMap = {
         1: '사용자 또는 네트워크에 의해 동영상 로드가 중단되었습니다.',
         2: '네트워크 오류로 동영상 데이터를 수신하지 못했습니다.',
-        3: '동영상 디코딩 오류가 발생했습니다 (손상된 파일이거나 미지원 코덱).',
-        4: '브라우저에서 지원하지 않는 동영상 포맷/코덱(예: H.265/HEVC, AVI, MKV)이거나 Git LFS 대용량 파일입니다.'
+        3: '동영상 디코딩 오류가 발생했습니다.',
+        4: '브라우저에서 지원하지 않는 동영상 포맷/코덱입니다.'
       };
       const reason = mediaErr ? (errCodeMap[mediaErr.code] || `미디어 오류 코드 (${mediaErr.code})`) : '동영상을 불러올 수 없습니다.';
       metaInfoEl.textContent = '재생 불가';
-
       const wrap = document.getElementById('mediaWrap');
       if (wrap) {
-        wrap.innerHTML = `
-          <div class="media-error-box">
-            <div style="font-size:16px; font-weight:800; color:#fca5a5; margin-bottom:8px;">🎬 동영상을 재생할 수 없습니다</div>
-            <p style="margin-bottom:8px;">${escapeHtml(reason)}</p>
-            <p style="font-size:12px; color:#94a3b8;">웹 브라우저 표준 재생을 위해 <strong>H.264 (AVC) + AAC 코덱의 MP4</strong> 또는 <strong>WebM</strong> 형식을 권장합니다.</p>
-          </div>
-        `;
+        wrap.innerHTML = `<div class="media-error-box"><div style="font-size:15px; font-weight:800; color:#fca5a5; margin-bottom:6px;">🎬 동영상을 재생할 수 없습니다</div><p>${escapeHtml(reason)}</p></div>`;
       }
     });
 
-    playPauseBtn.onclick = () => {
-      if (videoEl.paused) videoEl.play().catch(() => {});
-      else videoEl.pause();
-    };
+    playPauseBtn.onclick = () => { if (videoEl.paused) videoEl.play().catch(() => {}); else videoEl.pause(); };
     muteBtn.onclick = () => {
       videoEl.muted = !videoEl.muted;
       muteBtn.textContent = videoEl.muted ? '🔇 음소거 해제' : '🔊 음소거';
       muteBtn.classList.toggle('active', videoEl.muted);
     };
-    loopBtn.onclick = () => {
-      videoEl.loop = !videoEl.loop;
-      loopBtn.classList.toggle('active', videoEl.loop);
-    };
-    speedSelect.onchange = () => {
-      videoEl.playbackRate = Number(speedSelect.value) || 1;
-    };
+    loopBtn.onclick = () => { videoEl.loop = !videoEl.loop; loopBtn.classList.toggle('active', videoEl.loop); };
+    speedSelect.onchange = () => { videoEl.playbackRate = Number(speedSelect.value) || 1; };
 
     videoEl.src = candidates[0];
   }
 
-  /* 1-C. Audio Viewer */
+  /* 1-C. Audio Viewer (No redundant header bar) */
   async function renderAudioViewer(node, toolbarEl, stageEl) {
     const secret = getSecret(node);
     const token = document.getElementById('tokenInput').value.trim();
@@ -2265,51 +2278,38 @@
       srcUrl = secret.downloadUrl;
     }
 
-    toolbarEl.style.display = 'flex';
-    toolbarEl.innerHTML = `
-      <span style="font-size:12.5px; font-weight:700; color:#5b21b6;">🎵 오디오 플레이어 (읽기 전용)</span>
-      <span id="audMetaInfo" style="font-size:12px; color:#64748b;">오디오 메타데이터 확인 중...</span>
-    `;
-
     stageEl.innerHTML = `
       <div class="media-viewer-wrap">
         <div class="audio-player-card">
-          <div style="font-size:40px;">🎧</div>
-          <div style="font-size:15px; font-weight:800; text-align:center; word-break:break-all;">${escapeHtml(node.name)}</div>
+          <div style="font-size:36px;">🎧</div>
+          <div style="font-size:14.5px; font-weight:800; text-align:center; word-break:break-all;">${escapeHtml(node.name)}</div>
           <audio id="previewAudio" controls controlsList="nodownload" style="width:100%;" src="${srcUrl}"></audio>
         </div>
       </div>
     `;
-
-    const aud = document.getElementById('previewAudio');
-    aud.addEventListener('loadedmetadata', () => {
-      document.getElementById('audMetaInfo').textContent = `재생 시간: ${formatDuration(aud.duration)}`;
-    });
   }
 
-  /* Binary File Info Viewer (Prevents UTF-8 decoding freeze on archives/executables) */
+  /* Binary File Info Viewer (No redundant header bar) */
   function renderBinaryInfoViewer(node, toolbarEl, stageEl) {
-    toolbarEl.style.display = 'flex';
-    toolbarEl.innerHTML = `<span style="font-size:12.5px; font-weight:700; color:#475569;">📦 바이너리 / 아카이브 파일 안내</span>`;
     stageEl.innerHTML = `
-      <div style="padding:40px 24px; max-width:540px; margin:24px auto; background:#ffffff; border:1px solid #cbd5e1; border-radius:12px; text-align:center;">
-        <div style="font-size:42px; margin-bottom:12px;">📦</div>
-        <h3 style="font-size:16px; margin-bottom:8px;">${escapeHtml(node.name)}</h3>
-        <p style="font-size:13.5px; color:#475569; line-height:1.6;">
+      <div class="binary-info-card" style="padding:32px 24px; max-width:500px; margin:24px auto; background:#ffffff; border:1px solid #cbd5e1; border-radius:12px; text-align:center;">
+        <div style="font-size:38px; margin-bottom:10px;">📦</div>
+        <h3 style="font-size:15.5px; margin-bottom:8px;">${escapeHtml(node.name)}</h3>
+        <p style="font-size:13px; color:#475569; line-height:1.6;">
           이 파일은 텍스트 문서가 아닌 바이너리/압축 파일(${formatBytes(node.size)})이므로 브라우저 내 직접 미리보기를 지원하지 않습니다.
         </p>
       </div>
     `;
   }
 
-  /* 2. HTML Viewer (Preview / Source / Split with protection guard) */
+  /* 2. HTML Viewer (Toolbar row completely removed; Live Preview + Ctrl+Wheel Zoom) */
   function prepareProtectedPreviewHtml(htmlStr, node) {
     const pagesUrl = getSecret(node).pagesUrl;
     const baseTag = pagesUrl && !/<base\s/i.test(htmlStr)
       ? `<base href="${pagesUrl.replace(/[^\/]*$/, '')}">`
       : '';
 
-    const guardHead = `${baseTag}<style>*{-webkit-user-select:none!important;user-select:none!important;}@media print{html,body{display:none!important;}}</style><script>(function(){document.addEventListener('contextmenu',function(e){e.preventDefault();},true);document.addEventListener('copy',function(e){e.preventDefault();},true);document.addEventListener('cut',function(e){e.preventDefault();},true);document.addEventListener('dragstart',function(e){e.preventDefault();},true);document.addEventListener('keydown',function(e){var k=(e.key||'').toLowerCase(),c=e.ctrlKey||e.metaKey;if(e.key==='F12'||e.keyCode===123||(e.ctrlKey&&e.shiftKey&&['i','j','c','k'].indexOf(k)!==-1)||(e.metaKey&&e.altKey&&['i','j','c','u'].indexOf(k)!==-1)||(c&&['u','s','p','c','x','a'].indexOf(k)!==-1)){e.preventDefault();e.stopPropagation();}},true);})();<\/script>`;
+    const guardHead = `${baseTag}<style>*{-webkit-user-select:none!important;user-select:none!important;}@media print{html,body{display:none!important;}}</style><script>(function(){function applyZ(z){var de=document.documentElement;if(!de)return;if('zoom' in de.style){de.style.zoom=String(z);}else{de.style.transformOrigin='0 0';de.style.transform='scale('+z+')';de.style.width=(100/z)+'%';}}window.addEventListener('message',function(e){if(e.data&&e.data.type==='sigmax-apply-zoom'){applyZ(e.data.zoom);}});window.addEventListener('wheel',function(e){if(e.ctrlKey||e.metaKey){e.preventDefault();e.stopPropagation();window.parent.postMessage({type:'sigmax-viewer-wheel',deltaY:e.deltaY},'*');}},{passive:false,capture:true});document.addEventListener('contextmenu',function(e){e.preventDefault();},true);document.addEventListener('copy',function(e){e.preventDefault();},true);document.addEventListener('cut',function(e){e.preventDefault();},true);document.addEventListener('dragstart',function(e){e.preventDefault();},true);document.addEventListener('keydown',function(e){var k=(e.key||'').toLowerCase(),c=e.ctrlKey||e.metaKey;if(e.key==='F12'||e.keyCode===123||(e.ctrlKey&&e.shiftKey&&['i','j','c','k'].indexOf(k)!==-1)||(e.metaKey&&e.altKey&&['i','j','c','u'].indexOf(k)!==-1)||(c&&['u','s','p','c','x','a'].indexOf(k)!==-1)){e.preventDefault();e.stopPropagation();return;}if(c&&(e.key==='+'||e.key==='=')){e.preventDefault();window.parent.postMessage({type:'sigmax-viewer-zoom-cmd',cmd:'in'},'*');}else if(c&&(e.key==='-'||e.key==='_')){e.preventDefault();window.parent.postMessage({type:'sigmax-viewer-zoom-cmd',cmd:'out'},'*');}else if(c&&e.key==='0'){e.preventDefault();window.parent.postMessage({type:'sigmax-viewer-zoom-cmd',cmd:'reset'},'*');}},true);})();<\/script>`;
 
     if (/<head[^>]*>/i.test(htmlStr)) {
       return htmlStr.replace(/<head[^>]*>/i, (m) => `${m}${guardHead}`);
@@ -2321,54 +2321,77 @@
     const htmlCode = await fetchFileText(node);
     const previewHtml = prepareProtectedPreviewHtml(htmlCode, node);
 
-    const renderMode = () => {
-      toolbarEl.style.display = 'flex';
-      toolbarEl.innerHTML = `
-        <div class="viewer-toolbar-group">
-          <button type="button" class="btn btn-light ${repoState.htmlMode === 'preview' ? 'active' : ''}" data-mode="preview">🌐 실시간 렌더링 미리보기</button>
-          <button type="button" class="btn btn-light ${repoState.htmlMode === 'code' ? 'active' : ''}" data-mode="code">💻 HTML 소스 보기</button>
-          <button type="button" class="btn btn-light ${repoState.htmlMode === 'split' ? 'active' : ''}" data-mode="split">◫ 분할 보기</button>
-        </div>
-        <span style="font-size:12px; color:#64748b;">Protected HTML Preview</span>
-      `;
+    toolbarEl.style.display = 'none';
+    toolbarEl.innerHTML = '';
 
-      toolbarEl.querySelectorAll('button[data-mode]').forEach(btn => {
-        btn.onclick = () => { repoState.htmlMode = btn.dataset.mode; renderMode(); };
-      });
+    stageEl.innerHTML = `
+      <div class="html-viewer-grid">
+        <iframe class="html-iframe" sandbox="allow-scripts allow-same-origin" id="htmlFrame"></iframe>
+        <div class="iframe-wheel-shield" id="htmlWheelShield"></div>
+      </div>
+    `;
 
-      if (repoState.htmlMode === 'preview') {
-        stageEl.innerHTML = `<div class="html-viewer-grid"><iframe class="html-iframe" sandbox="allow-scripts allow-same-origin" id="htmlFrame"></iframe></div>`;
-        document.getElementById('htmlFrame').srcdoc = previewHtml;
-      } else if (repoState.htmlMode === 'code') {
-        stageEl.innerHTML = `<pre class="code-viewer">${escapeHtml(htmlCode)}</pre>`;
-      } else {
-        stageEl.innerHTML = `
-          <div class="html-viewer-grid split">
-            <iframe class="html-iframe" sandbox="allow-scripts allow-same-origin" id="htmlFrame" style="border-right:1px solid #cbd5e1;"></iframe>
-            <pre class="code-viewer" style="overflow:auto;">${escapeHtml(htmlCode)}</pre>
-          </div>`;
-        document.getElementById('htmlFrame').srcdoc = previewHtml;
-      }
+    const frameEl = document.getElementById('htmlFrame');
+    const applyHtmlZoom = (zoom) => {
+      if (!frameEl || !frameEl.contentWindow) return;
+      try {
+        frameEl.contentWindow.postMessage({ type: 'sigmax-apply-zoom', zoom }, '*');
+      } catch (_) {}
     };
-    renderMode();
+
+    repoState.applyCustomZoom = applyHtmlZoom;
+    frameEl.addEventListener('load', () => applyHtmlZoom(repoState.viewerZoom));
+    frameEl.srcdoc = previewHtml;
   }
 
-  /* 3. PDF Viewer (Download / New-tab toolbar removed) */
+  /* 3. PDF Viewer (No redundant header bar; Full Zoom + Ctrl+Wheel support) */
   async function renderPdfViewer(node, toolbarEl, stageEl) {
     const bytes = await fetchFileBytes(node);
     const blobUrl = trackObjectUrl(URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' })));
 
-    toolbarEl.style.display = 'flex';
-    toolbarEl.innerHTML = `
-      <div class="viewer-toolbar-group">
-        <span style="font-size:12.5px; font-weight:700; color:#0f172a;">📕 PDF 문서 뷰어 (읽기 전용)</span>
+    toolbarEl.style.display = 'none';
+    toolbarEl.innerHTML = '';
+
+    stageEl.innerHTML = `
+      <div class="pdf-viewer-wrap" id="pdfWrap">
+        <iframe id="pdfFrame" class="pdf-iframe" src="${blobUrl}#toolbar=0&navpanes=0&view=FitH"></iframe>
+        <div class="iframe-wheel-shield" id="pdfWheelShield"></div>
       </div>
     `;
 
-    stageEl.innerHTML = `<iframe src="${blobUrl}#toolbar=0&navpanes=0" style="width:100%; height:100%; border:none; background:#525659;"></iframe>`;
+    const pdfWrap = document.getElementById('pdfWrap');
+    const pdfFrame = document.getElementById('pdfFrame');
+
+    const applyPdfZoom = (zoom, clientX, clientY) => {
+      if (!document.body.contains(pdfWrap) || !document.body.contains(pdfFrame)) return;
+      const prevW = pdfWrap.scrollWidth;
+      const prevH = pdfWrap.scrollHeight;
+      const rect = pdfWrap.getBoundingClientRect();
+      const relX = clientX !== undefined ? (clientX - rect.left + pdfWrap.scrollLeft) / Math.max(1, prevW) : 0.5;
+      const relY = clientY !== undefined ? (clientY - rect.top + pdfWrap.scrollTop) / Math.max(1, prevH) : 0.5;
+
+      const pct = Math.round(zoom * 100);
+      pdfFrame.style.width = `${pct}%`;
+      pdfFrame.style.height = `${pct}%`;
+      pdfFrame.style.margin = zoom < 1 ? 'auto' : '0 auto';
+
+      requestAnimationFrame(() => {
+        if (!document.body.contains(pdfWrap)) return;
+        const newW = pdfWrap.scrollWidth;
+        const newH = pdfWrap.scrollHeight;
+        if (clientX !== undefined && newW > pdfWrap.clientWidth) {
+          pdfWrap.scrollLeft = Math.max(0, relX * newW - (clientX - rect.left));
+        }
+        if (clientY !== undefined && newH > pdfWrap.clientHeight) {
+          pdfWrap.scrollTop = Math.max(0, relY * newH - (clientY - rect.top));
+        }
+      });
+    };
+
+    repoState.applyCustomZoom = applyPdfZoom;
   }
 
-  /* 4. HWPX Viewer (KS X 6101 XML Extractor) */
+  /* 4. HWPX Viewer (No redundant header bar) */
   async function renderHwpxViewer(node, toolbarEl, stageEl) {
     const bytes = await fetchFileBytes(node);
     const zipFiles = await readZipEntries(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
@@ -2427,12 +2450,6 @@
       htmlBody = '<p>HWPX 내부 섹션 XML을 찾을 수 없습니다.</p>';
     }
 
-    toolbarEl.style.display = 'flex';
-    toolbarEl.innerHTML = `
-      <span style="font-size:12.5px; font-weight:700; color:#0369a1;">📘 한컴 HWPX 표준 문서 뷰어 (섹션 ${sectionKeys.length}개 파싱 완료)</span>
-      <span style="font-size:12px; color:#64748b;">KS X 6101 XML 렌더링</span>
-    `;
-
     stageEl.innerHTML = `
       <div class="doc-paper-wrap">
         <article class="doc-paper">
@@ -2443,7 +2460,7 @@
     `;
   }
 
-  /* 5. DOCX Viewer (word/document.xml Parser) */
+  /* 5. DOCX Viewer (No redundant header bar) */
   async function renderDocxViewer(node, toolbarEl, stageEl) {
     const bytes = await fetchFileBytes(node);
     const zipFiles = await readZipEntries(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
@@ -2499,9 +2516,6 @@
       });
     }
 
-    toolbarEl.style.display = 'flex';
-    toolbarEl.innerHTML = `<span style="font-size:12.5px; font-weight:700; color:#1d4ed8;">📄 Microsoft Word (.docx) 문서 뷰어</span>`;
-
     stageEl.innerHTML = `
       <div class="doc-paper-wrap">
         <article class="doc-paper">${htmlBody || '<p>문서 내용이 비어 있습니다.</p>'}</article>
@@ -2532,11 +2546,7 @@
         )
         .filter(Boolean);
 
-      return {
-        index: idx + 1,
-        title: paras[0] || `슬라이드 ${idx + 1}`,
-        lines: paras.slice(1)
-      };
+      return { index: idx + 1, title: paras[0] || `슬라이드 ${idx + 1}`, lines: paras.slice(1) };
     });
 
     if (!slidesData.length) throw new Error('PPTX 슬라이드 데이터를 찾을 수 없습니다.');
@@ -2550,7 +2560,6 @@
           <span style="font-size:12.5px; font-weight:800; padding:0 8px;">${curr.index} / ${slidesData.length}</span>
           <button type="button" class="btn btn-light" id="pptNext">다음 슬라이드 ▶</button>
         </div>
-        <span style="font-size:12px; color:#64748b;">📙 PowerPoint (.pptx) 프레젠테이션 뷰어</span>
       `;
 
       document.getElementById('pptPrev').onclick = () => {
@@ -2587,6 +2596,8 @@
           </div>
         </div>
       `;
+
+      applyGenericStageZoom(repoState.viewerZoom);
 
       stageEl.querySelectorAll('.pptx-thumb-item').forEach(el => {
         el.onclick = () => { repoState.pptxSlideIdx = Number(el.dataset.sidx); drawSlide(); };
@@ -2694,12 +2705,6 @@
       const activeSheet = sheets[repoState.xlsxSheetIdx] || sheets[0];
       const maxCols = Math.max(1, ...activeSheet.rows.map(r => r.length));
 
-      toolbarEl.style.display = 'flex';
-      toolbarEl.innerHTML = `
-        <span style="font-size:12.5px; font-weight:700; color:#15803d;">📗 Excel 스프레드시트 뷰어 (${sheets.length}개 시트)</span>
-        <span style="font-size:12px; color:#64748b;">행: ${activeSheet.rows.length} · 열: ${maxCols}</span>
-      `;
-
       const tabsHtml = sheets.map((s, i) => `
         <button type="button" class="xlsx-tab ${i === repoState.xlsxSheetIdx ? 'active' : ''}" data-shidx="${i}">${escapeHtml(s.name)}</button>
       `).join('');
@@ -2729,6 +2734,8 @@
         </div>
       `;
 
+      applyGenericStageZoom(repoState.viewerZoom);
+
       stageEl.querySelectorAll('.xlsx-tab').forEach(btn => {
         btn.onclick = () => { repoState.xlsxSheetIdx = Number(btn.dataset.shidx); drawSheet(); };
       });
@@ -2737,7 +2744,7 @@
     drawSheet();
   }
 
-  /* 8. Markdown & Source Code Viewer (with binary/large-file safety guard) */
+  /* 8. Markdown & Source Code Viewer */
   async function renderCodeOrMarkdownViewer(node, category, toolbarEl, stageEl) {
     if (node.size > 3 * 1024 * 1024) {
       throw new Error(`파일 크기(${formatBytes(node.size)})가 3MB를 초과하여 텍스트 뷰어에서 열 수 없습니다.`);
@@ -2756,21 +2763,19 @@
     getSecret(node).content = text;
 
     const renderView = () => {
-      toolbarEl.style.display = 'flex';
-      toolbarEl.innerHTML = `
-        <div class="viewer-toolbar-group">
-          <span style="font-size:12.5px; font-weight:700; color:#334155;">${category === 'markdown' ? '📝 Markdown 문서 뷰어' : '📃 텍스트 / 소스 코드 뷰어'}</span>
-          ${category === 'markdown' ? `
+      if (category === 'markdown') {
+        toolbarEl.style.display = 'flex';
+        toolbarEl.innerHTML = `
+          <div class="viewer-toolbar-group">
             <button type="button" class="btn btn-light ${repoState.mdMode === 'rendered' ? 'active' : ''}" id="mdRenderedBtn">문서 보기</button>
             <button type="button" class="btn btn-light ${repoState.mdMode === 'raw' ? 'active' : ''}" id="mdRawBtn">원본 마크다운</button>
-          ` : ''}
-        </div>
-        <span style="font-size:12px; color:#64748b;">읽기 전용</span>
-      `;
-
-      if (category === 'markdown') {
+          </div>
+        `;
         document.getElementById('mdRenderedBtn').onclick = () => { repoState.mdMode = 'rendered'; renderView(); };
         document.getElementById('mdRawBtn').onclick = () => { repoState.mdMode = 'raw'; renderView(); };
+      } else {
+        toolbarEl.style.display = 'none';
+        toolbarEl.innerHTML = '';
       }
 
       if (category === 'markdown' && repoState.mdMode === 'rendered') {
@@ -2786,6 +2791,8 @@
       } else {
         stageEl.innerHTML = `<pre class="code-viewer">${escapeHtml(text)}</pre>`;
       }
+
+      applyGenericStageZoom(repoState.viewerZoom);
     };
 
     renderView();
@@ -2834,7 +2841,6 @@
   document.getElementById('collapseAllBtn').addEventListener('click', () => expandAllDirs(false));
   document.getElementById('treeFilterInput').addEventListener('input', renderTree);
 
-  // Resizable & Collapsible Sidebar Logic
   const workspace = document.getElementById('workspace');
   const resizer = document.getElementById('resizer');
   const sidebar = document.getElementById('sidebar');
@@ -2883,7 +2889,6 @@
     const workspaceLeft = workspace.getBoundingClientRect().left;
     const rawWidth = e.clientX - workspaceLeft;
 
-    // Auto-hide if dragged narrower than 95px
     if (rawWidth < 95) {
       if (!repoState.sidebarCollapsed) {
         setSidebarCollapsed(true);
@@ -2909,7 +2914,6 @@
     }
   });
 
-  // Auto-load default repository on startup
   loadGithubRepository(DEFAULT_REPO_URL);
 })();
 </script>
